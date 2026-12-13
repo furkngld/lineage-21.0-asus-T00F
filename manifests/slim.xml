@@ -14,8 +14,7 @@
   <remove-project name="kernel/prebuilts/5.10/x86-64" />
   <remove-project name="kernel/prebuilts/5.15/arm64" />
   <remove-project name="kernel/prebuilts/5.15/x86-64" />
-  <remove-project name="kernel/prebuilts/6.1/arm64" />
-  <remove-project name="kernel/prebuilts/6.1/x86-64" />
+  <!-- Keep kernel/prebuilts/6.1/* (required by packages/modules/Virtualization/microdroid) -->
   <remove-project name="kernel/prebuilts/6.6/arm64" />
   <remove-project name="kernel/prebuilts/6.6/x86-64" />
   <remove-project name="kernel/prebuilts/mainline/arm64" />
@@ -28,8 +27,7 @@
   <remove-project name="kernel/prebuilts/common-modules/virtual-device/5.10/x86-64" />
   <remove-project name="kernel/prebuilts/common-modules/virtual-device/5.15/arm64" />
   <remove-project name="kernel/prebuilts/common-modules/virtual-device/5.15/x86-64" />
-  <remove-project name="kernel/prebuilts/common-modules/virtual-device/6.1/arm64" />
-  <remove-project name="kernel/prebuilts/common-modules/virtual-device/6.1/x86-64" />
+  <!-- Keep common-modules/virtual-device/6.1/* (required by Virtualization/microdroid/initrd) -->
   <remove-project name="kernel/prebuilts/common-modules/virtual-device/6.6/arm64" />
   <remove-project name="kernel/prebuilts/common-modules/virtual-device/6.6/x86-64" />
   <remove-project name="kernel/prebuilts/common-modules/virtual-device/mainline/arm64" />
