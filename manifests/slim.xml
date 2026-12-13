@@ -65,10 +65,12 @@
   <remove-project name="LineageOS/android_prebuilts_gcc_linux-x86_arm_arm-linux-androideabi-4.9" /> <!-- prebuilts/gcc/linux-x86/arm/arm-linux-androideabi-4.9 -->
   <remove-project name="LineageOS-UL/android_device_google_cuttlefish" /> <!-- device/google/cuttlefish -->
   <!-- Additional non-ROM test/dev/tool repos safe to omit (~10+ GB saved) -->
+  <remove-project name="platform/cts" /> <!-- cts -->
   <remove-project name="platform/developers/build" /> <!-- developers/build -->
   <remove-project name="platform/external/autotest" /> <!-- external/autotest -->
   <remove-project name="platform/external/chromium-trace" /> <!-- external/chromium-trace -->
   <remove-project name="platform/external/deqp" /> <!-- external/deqp -->
+  <remove-project name="platform/external/ltp" /> <!-- external/ltp -->
   <remove-project name="platform/pdk" /> <!-- pdk -->
   <remove-project name="platform/prebuilts/asuite" /> <!-- prebuilts/asuite -->
   <remove-project name="platform/prebuilts/devtools" /> <!-- prebuilts/devtools -->
@@ -80,5 +82,16 @@
   <remove-project name="platform/test/mlts/benchmark" /> <!-- test/mlts/benchmark -->
   <remove-project name="platform/test/mlts/models" /> <!-- test/mlts/models -->
   <remove-project name="platform/test/mts" /> <!-- test/mts -->
-  <remove-project name="platform/tools/asuite" /> <!-- tools/asuite -->
+  <remove-project name="platform/test/suite_harness" /> <!-- test/suite_harness -->
+  <remove-project name="platform/test/vts" /> <!-- test/vts -->
+  <remove-project name="platform/test/vts-testcase/hal" /> <!-- test/vts-testcase/hal -->
+  <remove-project name="platform/test/vts-testcase/hal-trace" /> <!-- test/vts-testcase/hal-trace -->
+  <remove-project name="platform/test/vts-testcase/kernel" /> <!-- test/vts-testcase/kernel -->
+  <remove-project name="platform/test/vts-testcase/nbu" /> <!-- test/vts-testcase/nbu -->
+  <remove-project name="platform/test/vts-testcase/performance" /> <!-- test/vts-testcase/performance -->
+  <remove-project name="platform/test/vts-testcase/security" /> <!-- test/vts-testcase/security -->
+  <remove-project name="platform/test/vts-testcase/vndk" /> <!-- test/vts-testcase/vndk -->
+  <remove-project name="platform/tools/tradefederation" /> <!-- tools/tradefederation/core -->
+  <remove-project name="platform/tools/tradefederation/contrib" /> <!-- tools/tradefederation/contrib -->
+  <remove-project name="platform/tools/tradefederation/prebuilts" /> <!-- tools/tradefederation/prebuilts -->
 </manifest>
