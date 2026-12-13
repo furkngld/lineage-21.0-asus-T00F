@@ -167,13 +167,18 @@ jobs:
             ls -lh external/chromium-webview/prebuilt/x86/webview.apk
           fi
 
-          # Reclaim ~30 GB before compiling: drop .repo and unused legacy Clang versions (keep clang-r510928 & clang-stable)
+          # Reclaim ~30+ GB before compiling: drop .repo, unused legacy Clang versions (keep clang-r510928, clang-3289846 & clang-stable), and unused Rust versions (keep 1.75.0)
           rm -rf .repo
-          rm -rf prebuilts/clang/host/linux-x86/clang-3289846 \
-                 prebuilts/clang/host/linux-x86/clang-r450784e \
+          rm -rf prebuilts/clang/host/linux-x86/clang-r450784e \
                  prebuilts/clang/host/linux-x86/clang-r475365b \
                  prebuilts/clang/host/linux-x86/clang-r487747c \
                  prebuilts/clang/host/linux-x86/clang-r498229b
+          rm -rf prebuilts/rust/darwin-x86
+          if [ -d prebuilts/rust/linux-x86/1.75.0 ]; then
+            for rdir in prebuilts/rust/linux-x86/[0-9]*; do
+              [ "$(basename "$rdir")" = "1.75.0" ] || rm -rf "$rdir"
+            done
+          fi
           df -h
 
       - name: Overlay ASUS Zenfone 5 (T00F/T00J) trees & apply 17 Android 14 patches
@@ -392,11 +397,16 @@ jobs:
             git -C external/chromium-webview/prebuilt/x86 lfs pull
           fi
           rm -rf .repo
-          rm -rf prebuilts/clang/host/linux-x86/clang-3289846 \
-                 prebuilts/clang/host/linux-x86/clang-r450784e \
+          rm -rf prebuilts/clang/host/linux-x86/clang-r450784e \
                  prebuilts/clang/host/linux-x86/clang-r475365b \
                  prebuilts/clang/host/linux-x86/clang-r487747c \
                  prebuilts/clang/host/linux-x86/clang-r498229b
+          rm -rf prebuilts/rust/darwin-x86
+          if [ -d prebuilts/rust/linux-x86/1.75.0 ]; then
+            for rdir in prebuilts/rust/linux-x86/[0-9]*; do
+              [ "$(basename "$rdir")" = "1.75.0" ] || rm -rf "$rdir"
+            done
+          fi
 
           REPO_SRC="$GITHUB_WORKSPACE/repo"
           mkdir -p "$BUILD_ROOT/device/asus" "$BUILD_ROOT/kernel/asus" "$BUILD_ROOT/vendor/asus" "$BUILD_ROOT/vendor/intel"
@@ -436,12 +446,23 @@ jobs:
 
           export WITH_DEXPREOPT="$WITH_DEXPREOPT_VAL"
           export _JAVA_OPTIONS="-Xmx6g"
+          set +e
           build/soong/soong_ui.bash --make-mode -j"${JOBS}" bacon
+          RC=$?
+          set -e
           ccache -s || true
+          CCACHE_MB=$(du -sm "$CCACHE_DIR" | awk '{print $1}')
+          echo "ccache directory size: ${CCACHE_MB} MB"
+          if [ "${CCACHE_MB:-0}" -gt 10 ]; then
+            echo "has_cache=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_cache=false" >> "$GITHUB_OUTPUT"
+          fi
+          [ "$RC" -eq 0 ]
           ls -lh out/target/product/T00F/lineage-*.zip out/target/product/T00F/boot.img
 
       - name: Save final ccache to GitHub Actions cache
-        if: always() && steps.build2.outcome != 'skipped'
+        if: always() && steps.build2.outputs.has_cache == 'true'
         uses: actions/cache/save@v4
         with:
           path: /opt/ccache
