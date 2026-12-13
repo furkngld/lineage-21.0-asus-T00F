@@ -75,7 +75,6 @@
   <remove-project name="platform/prebuilts/asuite" /> <!-- prebuilts/asuite -->
   <remove-project name="platform/prebuilts/devtools" /> <!-- prebuilts/devtools -->
   <remove-project name="platform/prebuilts/ktlint" /> <!-- prebuilts/ktlint -->
-  <remove-project name="platform/test/app_compat/csuite" /> <!-- test/app_compat/csuite -->
   <remove-project name="platform/test/catbox" /> <!-- test/catbox -->
   <remove-project name="platform/test/cts-root" /> <!-- test/cts-root -->
   <remove-project name="platform/test/dittosuite" /> <!-- test/dittosuite -->
