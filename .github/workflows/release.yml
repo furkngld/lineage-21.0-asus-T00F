@@ -122,7 +122,7 @@ jobs:
           sudo rm -rf /var/lib/apt/lists/*
           sudo mkdir -p "$BUILD_ROOT" "$CCACHE_DIR"
           sudo chown -R "$(id -u):$(id -g)" "$BUILD_ROOT" "$CCACHE_DIR"
-          sudo fallocate -l 6G /opt/swapfile
+          sudo fallocate -l 4G /opt/swapfile
           sudo chmod 600 /opt/swapfile
           sudo mkswap /opt/swapfile
           sudo swapon /opt/swapfile
@@ -154,7 +154,7 @@ jobs:
             -u https://github.com/LineageOS-UL/android.git \
             -b lineage-21.0 \
             --depth=1 \
-            -g default,-mips,-darwin,-notdefault,-qcom
+            -g default,-mips,-darwin,-notdefault,-qcom,-cts,-vts,-tradefed
 
           mkdir -p .repo/local_manifests
           cp "$GITHUB_WORKSPACE/repo/manifests/slim.xml" .repo/local_manifests/slim.xml
@@ -167,8 +167,13 @@ jobs:
             ls -lh external/chromium-webview/prebuilt/x86/webview.apk
           fi
 
-          # Reclaim ~18 GB immediately before building
+          # Reclaim ~30 GB before compiling: drop .repo and unused legacy Clang versions (keep clang-r510928 & clang-stable)
           rm -rf .repo
+          rm -rf prebuilts/clang/host/linux-x86/clang-3289846 \
+                 prebuilts/clang/host/linux-x86/clang-r450784e \
+                 prebuilts/clang/host/linux-x86/clang-r475365b \
+                 prebuilts/clang/host/linux-x86/clang-r487747c \
+                 prebuilts/clang/host/linux-x86/clang-r498229b
           df -h
 
       - name: Overlay ASUS Zenfone 5 (T00F/T00J) trees & apply 17 Android 14 patches
@@ -205,11 +210,13 @@ jobs:
 
           set +eu
           source build/envsetup.sh
-          lunch "lineage_T00F-${BUILD_TYPE}"
+          source vendor/lineage/vars/aosp_target_release
+          lunch "lineage_T00F-${aosp_target_release}-${BUILD_TYPE}"
           LUNCH_RC=$?
           set -u
           if [ "$LUNCH_RC" -ne 0 ]; then
             echo "ERROR: lunch failed with exit code $LUNCH_RC" >&2
+            echo "has_cache=false" >> "$GITHUB_OUTPUT"
             exit "$LUNCH_RC"
           fi
 
@@ -223,6 +230,13 @@ jobs:
 
           echo "=== ccache stats after Stage 1 (exit code: $RC) ==="
           ccache -s || true
+          CCACHE_MB=$(du -sm "$CCACHE_DIR" | awk '{print $1}')
+          echo "ccache directory size: ${CCACHE_MB} MB"
+          if [ "${CCACHE_MB:-0}" -gt 10 ]; then
+            echo "has_cache=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_cache=false" >> "$GITHUB_OUTPUT"
+          fi
           df -h
 
           if [ "$RC" -eq 0 ]; then
@@ -241,7 +255,7 @@ jobs:
           fi
 
       - name: Save warmed ccache to GitHub Actions cache
-        if: always() && steps.build.outcome != 'skipped'
+        if: always() && steps.build.outputs.has_cache == 'true'
         uses: actions/cache/save@v4
         with:
           path: /opt/ccache
@@ -340,7 +354,7 @@ jobs:
           sudo rm -rf /var/lib/apt/lists/*
           sudo mkdir -p "$BUILD_ROOT" "$CCACHE_DIR"
           sudo chown -R "$(id -u):$(id -g)" "$BUILD_ROOT" "$CCACHE_DIR"
-          sudo fallocate -l 6G /opt/swapfile
+          sudo fallocate -l 4G /opt/swapfile
           sudo chmod 600 /opt/swapfile
           sudo mkswap /opt/swapfile
           sudo swapon /opt/swapfile
@@ -370,7 +384,7 @@ jobs:
             -u https://github.com/LineageOS-UL/android.git \
             -b lineage-21.0 \
             --depth=1 \
-            -g default,-mips,-darwin,-notdefault,-qcom
+            -g default,-mips,-darwin,-notdefault,-qcom,-cts,-vts,-tradefed
           mkdir -p .repo/local_manifests
           cp "$GITHUB_WORKSPACE/repo/manifests/slim.xml" .repo/local_manifests/slim.xml
           repo sync -c --no-clone-bundle --no-tags --optimized-fetch --prune --force-sync -j12
@@ -378,6 +392,11 @@ jobs:
             git -C external/chromium-webview/prebuilt/x86 lfs pull
           fi
           rm -rf .repo
+          rm -rf prebuilts/clang/host/linux-x86/clang-3289846 \
+                 prebuilts/clang/host/linux-x86/clang-r450784e \
+                 prebuilts/clang/host/linux-x86/clang-r475365b \
+                 prebuilts/clang/host/linux-x86/clang-r487747c \
+                 prebuilts/clang/host/linux-x86/clang-r498229b
 
           REPO_SRC="$GITHUB_WORKSPACE/repo"
           mkdir -p "$BUILD_ROOT/device/asus" "$BUILD_ROOT/kernel/asus" "$BUILD_ROOT/vendor/asus" "$BUILD_ROOT/vendor/intel"
@@ -409,7 +428,8 @@ jobs:
 
           set +eu
           source build/envsetup.sh
-          lunch "lineage_T00F-${BUILD_TYPE}"
+          source vendor/lineage/vars/aosp_target_release
+          lunch "lineage_T00F-${aosp_target_release}-${BUILD_TYPE}"
           LUNCH_RC=$?
           set -eu
           [ "$LUNCH_RC" -eq 0 ]

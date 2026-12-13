@@ -64,4 +64,21 @@
   <remove-project name="LineageOS/android_prebuilts_gcc_linux-x86_aarch64_aarch64-linux-android-4.9" /> <!-- prebuilts/gcc/linux-x86/aarch64/aarch64-linux-android-4.9 -->
   <remove-project name="LineageOS/android_prebuilts_gcc_linux-x86_arm_arm-linux-androideabi-4.9" /> <!-- prebuilts/gcc/linux-x86/arm/arm-linux-androideabi-4.9 -->
   <remove-project name="LineageOS-UL/android_device_google_cuttlefish" /> <!-- device/google/cuttlefish -->
+  <!-- Additional non-ROM test/dev/tool repos safe to omit (~10+ GB saved) -->
+  <remove-project name="platform/developers/build" /> <!-- developers/build -->
+  <remove-project name="platform/external/autotest" /> <!-- external/autotest -->
+  <remove-project name="platform/external/chromium-trace" /> <!-- external/chromium-trace -->
+  <remove-project name="platform/external/deqp" /> <!-- external/deqp -->
+  <remove-project name="platform/pdk" /> <!-- pdk -->
+  <remove-project name="platform/prebuilts/asuite" /> <!-- prebuilts/asuite -->
+  <remove-project name="platform/prebuilts/devtools" /> <!-- prebuilts/devtools -->
+  <remove-project name="platform/prebuilts/ktlint" /> <!-- prebuilts/ktlint -->
+  <remove-project name="platform/test/app_compat/csuite" /> <!-- test/app_compat/csuite -->
+  <remove-project name="platform/test/catbox" /> <!-- test/catbox -->
+  <remove-project name="platform/test/cts-root" /> <!-- test/cts-root -->
+  <remove-project name="platform/test/dittosuite" /> <!-- test/dittosuite -->
+  <remove-project name="platform/test/mlts/benchmark" /> <!-- test/mlts/benchmark -->
+  <remove-project name="platform/test/mlts/models" /> <!-- test/mlts/models -->
+  <remove-project name="platform/test/mts" /> <!-- test/mts -->
+  <remove-project name="platform/tools/asuite" /> <!-- tools/asuite -->
 </manifest>
