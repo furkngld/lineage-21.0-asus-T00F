@@ -154,7 +154,6 @@ jobs:
             -u https://github.com/LineageOS-UL/android.git \
             -b lineage-21.0 \
             --depth=1 \
-            --git-lfs=false \
             -g default,-mips,-darwin,-notdefault,-qcom
 
           mkdir -p .repo/local_manifests
@@ -242,7 +241,7 @@ jobs:
           fi
 
       - name: Save warmed ccache to GitHub Actions cache
-        if: always()
+        if: always() && steps.build.outcome != 'skipped'
         uses: actions/cache/save@v4
         with:
           path: /opt/ccache
@@ -371,7 +370,6 @@ jobs:
             -u https://github.com/LineageOS-UL/android.git \
             -b lineage-21.0 \
             --depth=1 \
-            --git-lfs=false \
             -g default,-mips,-darwin,-notdefault,-qcom
           mkdir -p .repo/local_manifests
           cp "$GITHUB_WORKSPACE/repo/manifests/slim.xml" .repo/local_manifests/slim.xml
@@ -393,6 +391,7 @@ jobs:
           "$REPO_SRC/scripts/apply-patches.sh" "$BUILD_ROOT"
 
       - name: Finish LineageOS-UL 21.0 ROM ZIP with warm ccache
+        id: build2
         run: |
           set -euxo pipefail
           cd "$BUILD_ROOT"
@@ -422,7 +421,7 @@ jobs:
           ls -lh out/target/product/T00F/lineage-*.zip out/target/product/T00F/boot.img
 
       - name: Save final ccache to GitHub Actions cache
-        if: always()
+        if: always() && steps.build2.outcome != 'skipped'
         uses: actions/cache/save@v4
         with:
           path: /opt/ccache
