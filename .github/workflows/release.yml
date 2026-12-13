@@ -179,6 +179,8 @@ jobs:
               [ "$(basename "$rdir")" = "1.75.0" ] || rm -rf "$rdir"
             done
           fi
+          # Remove Cuttlefish-only automotive test proxy so omitted device/google/cuttlefish has no dangling Soong ref
+          rm -rf platform_testing/tools/automotive/proxy
           df -h
 
       - name: Overlay ASUS Zenfone 5 (T00F/T00J) trees & apply 17 Android 14 patches
@@ -407,6 +409,7 @@ jobs:
               [ "$(basename "$rdir")" = "1.75.0" ] || rm -rf "$rdir"
             done
           fi
+          rm -rf platform_testing/tools/automotive/proxy
 
           REPO_SRC="$GITHUB_WORKSPACE/repo"
           mkdir -p "$BUILD_ROOT/device/asus" "$BUILD_ROOT/kernel/asus" "$BUILD_ROOT/vendor/asus" "$BUILD_ROOT/vendor/intel"
