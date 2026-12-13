@@ -1,0 +1,25 @@
+diff --git a/pcm.c b/pcm.c
+index dd74c87..721dfd8 100644
+--- a/pcm.c
++++ b/pcm.c
+@@ -920,6 +920,11 @@ struct pcm *pcm_open(unsigned int card, unsigned int device,
+     }
+ 
+     pcm->config = *config;
++    /* CloverTrail+ Lollipop audio HAL passes a 36-byte pcm_config without
++     * avail_min (reading past the struct pulls caller stack garbage) and
++     * requires ignoring silence_size. */
++    pcm->config.avail_min = 0;
++    pcm->config.silence_size = 0;
+     pcm->flags = flags;
+ 
+     pcm->snd_node = snd_utils_get_dev_node(card, device, NODE_PCM);
+@@ -1030,7 +1035,7 @@ struct pcm *pcm_open(unsigned int card, unsigned int device,
+ 
+     sparams.xfer_align = config->period_size / 2; /* needed for old kernels */
+     sparams.silence_threshold = config->silence_threshold;
+-    sparams.silence_size = config->silence_size;
++    sparams.silence_size = pcm->config.silence_size;
+ 
+     if (pcm->ops->ioctl(pcm->data, SNDRV_PCM_IOCTL_SW_PARAMS, &sparams)) {
+         oops(&bad_pcm, errno, "cannot set sw params");

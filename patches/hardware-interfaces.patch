@@ -1,0 +1,1127 @@
+diff --git a/bluetooth/1.0/default/Android.bp b/bluetooth/1.0/default/Android.bp
+index 84a49cf..21abcd7 100644
+--- a/bluetooth/1.0/default/Android.bp
++++ b/bluetooth/1.0/default/Android.bp
+@@ -30,6 +30,8 @@ cc_defaults {
+         "bluetooth_hci.cc",
+         "bluetooth_address.cc",
+         "vendor_interface.cc",
++        "fm_hci_server.cc",
++        "gps_hci_server.cc",
+     ],
+     shared_libs: [
+         "android.hardware.bluetooth@1.0",
+diff --git a/bluetooth/1.0/default/android.hardware.bluetooth@1.0-service.rc b/bluetooth/1.0/default/android.hardware.bluetooth@1.0-service.rc
+index def59de..c695d4b 100644
+--- a/bluetooth/1.0/default/android.hardware.bluetooth@1.0-service.rc
++++ b/bluetooth/1.0/default/android.hardware.bluetooth@1.0-service.rc
+@@ -3,6 +3,6 @@ service vendor.bluetooth-1-0 /vendor/bin/hw/android.hardware.bluetooth@1.0-servi
+     class hal
+     capabilities BLOCK_SUSPEND NET_ADMIN SYS_NICE
+     user bluetooth
+-    group bluetooth
++    group bluetooth gps
+     task_profiles HighPerformance
+ 
+diff --git a/bluetooth/1.0/default/bluetooth_hci.cc b/bluetooth/1.0/default/bluetooth_hci.cc
+index a2211f4..accf813 100644
+--- a/bluetooth/1.0/default/bluetooth_hci.cc
++++ b/bluetooth/1.0/default/bluetooth_hci.cc
+@@ -19,6 +19,8 @@
+ 
+ #include <log/log.h>
+ 
++#include "fm_hci_server.h"
++#include "gps_hci_server.h"
+ #include "vendor_interface.h"
+ 
+ namespace android {
+@@ -51,7 +53,10 @@ class BluetoothDeathRecipient : public hidl_death_recipient {
+ };
+ 
+ BluetoothHci::BluetoothHci()
+-    : death_recipient_(new BluetoothDeathRecipient(this)) {}
++    : death_recipient_(new BluetoothDeathRecipient(this)) {
++  FmHciServer::get()->Start();
++  GpsHciServer::get()->Start();
++}
+ 
+ Return<void> BluetoothHci::initialize(
+     const ::android::sp<IBluetoothHciCallbacks>& cb) {
+@@ -64,36 +69,7 @@ Return<void> BluetoothHci::initialize(
+   death_recipient_->setHasDied(false);
+   cb->linkToDeath(death_recipient_, 0);
+ 
+-  bool rc = VendorInterface::Initialize(
+-      [cb](bool status) {
+-        auto hidl_status = cb->initializationComplete(
+-            status ? Status::SUCCESS : Status::INITIALIZATION_ERROR);
+-        if (!hidl_status.isOk()) {
+-          ALOGE("VendorInterface -> Unable to call initializationComplete()");
+-        }
+-      },
+-      [cb](const hidl_vec<uint8_t>& packet) {
+-        auto hidl_status = cb->hciEventReceived(packet);
+-        if (!hidl_status.isOk()) {
+-          ALOGE("VendorInterface -> Unable to call hciEventReceived()");
+-        }
+-      },
+-      [cb](const hidl_vec<uint8_t>& packet) {
+-        auto hidl_status = cb->aclDataReceived(packet);
+-        if (!hidl_status.isOk()) {
+-          ALOGE("VendorInterface -> Unable to call aclDataReceived()");
+-        }
+-      },
+-      [cb](const hidl_vec<uint8_t>& packet) {
+-        auto hidl_status = cb->scoDataReceived(packet);
+-        if (!hidl_status.isOk()) {
+-          ALOGE("VendorInterface -> Unable to call scoDataReceived()");
+-        }
+-      },
+-      [cb](const hidl_vec<uint8_t>&) {
+-        ALOGE("VendorInterface -> No callback for ISO packets in HAL V1_0");
+-      });
+-  if (!rc) {
++  if (!FmHciServer::get()->AcquireForBt(cb)) {
+     auto hidl_status = cb->initializationComplete(Status::INITIALIZATION_ERROR);
+     if (!hidl_status.isOk()) {
+       ALOGE("VendorInterface -> Unable to call initializationComplete(ERR)");
+@@ -113,7 +89,7 @@ Return<void> BluetoothHci::initialize(
+ Return<void> BluetoothHci::close() {
+   ALOGI("BluetoothHci::close()");
+   unlink_cb_(death_recipient_);
+-  VendorInterface::Shutdown();
++  FmHciServer::get()->ReleaseForBt();
+   return Void();
+ }
+ 
+diff --git a/bluetooth/1.0/default/fm_hci_server.cc b/bluetooth/1.0/default/fm_hci_server.cc
+new file mode 100644
+index 0000000..94faa57
+--- /dev/null
++++ b/bluetooth/1.0/default/fm_hci_server.cc
+@@ -0,0 +1,388 @@
++//
++// Copyright 2026 The LineageOS Project
++//
++// In-HAL HCI Multiplexer for Broadcom BCM2076B1 FM Radio
++//
++
++#define LOG_TAG "FmHciServer"
++
++#include "fm_hci_server.h"
++#include "gps_hci_server.h"
++#include "vendor_interface.h"
++
++#include <chrono>
++#include <errno.h>
++#include <fcntl.h>
++#include <log/log.h>
++#include <memory>
++#include <sys/stat.h>
++#include <string.h>
++
++namespace android {
++namespace hardware {
++namespace bluetooth {
++namespace V1_0 {
++namespace implementation {
++
++static const char* kSocketPath = "/dev/socket/fm/brcm_fm_hci";
++
++FmHciServer* FmHciServer::get() {
++  static FmHciServer instance;
++  return &instance;
++}
++
++FmHciServer::FmHciServer() {}
++
++FmHciServer::~FmHciServer() {
++  Stop();
++}
++
++void FmHciServer::Start() {
++  if (running_.exchange(true)) {
++    return;
++  }
++  server_thread_ = std::thread(&FmHciServer::ServerLoop, this);
++}
++
++void FmHciServer::Stop() {
++  if (!running_.exchange(false)) {
++    return;
++  }
++  if (server_fd_ >= 0) {
++    shutdown(server_fd_, SHUT_RDWR);
++    close(server_fd_);
++    server_fd_ = -1;
++  }
++  unlink(kSocketPath);
++  {
++    std::lock_guard<std::mutex> lock(client_mutex_);
++    if (client_fd_ >= 0) {
++      shutdown(client_fd_, SHUT_RDWR);
++      close(client_fd_);
++      client_fd_ = -1;
++    }
++  }
++  if (server_thread_.joinable()) {
++    server_thread_.join();
++  }
++}
++
++bool FmHciServer::EnsureVendorInterfaceLocked(
++    std::function<void(bool)> on_init_complete) {
++  if (VendorInterface::get() != nullptr) {
++    if (vi_ready_) {
++      if (on_init_complete) {
++        on_init_complete(vi_init_ok_);
++      }
++    } else if (on_init_complete) {
++      pending_init_cbs_.push_back(std::move(on_init_complete));
++    }
++    return true;
++  }
++
++  vi_ready_ = false;
++  vi_init_ok_ = false;
++  pending_init_cbs_.clear();
++  if (on_init_complete) {
++    pending_init_cbs_.push_back(std::move(on_init_complete));
++  }
++
++  bool started = VendorInterface::Initialize(
++      [this](bool status) {
++        std::vector<std::function<void(bool)>> cbs;
++        {
++          std::lock_guard<std::mutex> lock(vi_mutex_);
++          vi_ready_ = true;
++          vi_init_ok_ = status;
++          cbs.swap(pending_init_cbs_);
++        }
++        vi_ready_cv_.notify_all();
++        for (auto& cb : cbs) {
++          if (cb) cb(status);
++        }
++      },
++      [this](const ::android::hardware::hidl_vec<uint8_t>& packet) {
++        if (HandleIncomingEvent(packet) ||
++            GpsHciServer::get()->HandleIncomingEvent(packet)) {
++          return;
++        }
++        ::android::sp<IBluetoothHciCallbacks> cb;
++        {
++          std::lock_guard<std::mutex> lock(vi_mutex_);
++          cb = bt_cb_;
++        }
++        if (cb != nullptr) {
++          auto hidl_status = cb->hciEventReceived(packet);
++          if (!hidl_status.isOk()) {
++            ALOGE("VendorInterface -> Unable to call hciEventReceived()");
++          }
++        }
++      },
++      [this](const ::android::hardware::hidl_vec<uint8_t>& packet) {
++        ::android::sp<IBluetoothHciCallbacks> cb;
++        {
++          std::lock_guard<std::mutex> lock(vi_mutex_);
++          cb = bt_cb_;
++        }
++        if (cb != nullptr) {
++          auto hidl_status = cb->aclDataReceived(packet);
++          if (!hidl_status.isOk()) {
++            ALOGE("VendorInterface -> Unable to call aclDataReceived()");
++          }
++        }
++      },
++      [this](const ::android::hardware::hidl_vec<uint8_t>& packet) {
++        ::android::sp<IBluetoothHciCallbacks> cb;
++        {
++          std::lock_guard<std::mutex> lock(vi_mutex_);
++          cb = bt_cb_;
++        }
++        if (cb != nullptr) {
++          auto hidl_status = cb->scoDataReceived(packet);
++          if (!hidl_status.isOk()) {
++            ALOGE("VendorInterface -> Unable to call scoDataReceived()");
++          }
++        }
++      },
++      [](const ::android::hardware::hidl_vec<uint8_t>&) {
++        ALOGE("VendorInterface -> No callback for ISO packets in HAL V1_0");
++      });
++
++  if (!started) {
++    pending_init_cbs_.clear();
++  }
++  return started;
++}
++
++bool FmHciServer::AcquireForBt(
++    const ::android::sp<IBluetoothHciCallbacks>& cb) {
++  std::lock_guard<std::mutex> lock(vi_mutex_);
++  bt_cb_ = cb;
++  bt_active_ = true;
++  return EnsureVendorInterfaceLocked([cb](bool status) {
++    auto hidl_status = cb->initializationComplete(
++        status ? Status::SUCCESS : Status::INITIALIZATION_ERROR);
++    if (!hidl_status.isOk()) {
++      ALOGE("VendorInterface -> Unable to call initializationComplete()");
++    }
++  });
++}
++
++void FmHciServer::ReleaseForBt() {
++  std::lock_guard<std::mutex> lock(vi_mutex_);
++  bt_cb_ = nullptr;
++  bt_active_ = false;
++  if (!fm_active_ && !gps_active_ && VendorInterface::get() != nullptr) {
++    vi_ready_ = false;
++    vi_init_ok_ = false;
++    VendorInterface::Shutdown();
++  }
++}
++
++bool FmHciServer::AcquireOnDemand(bool* flag, const char* client_name) {
++  std::unique_lock<std::mutex> lock(vi_mutex_);
++  *flag = true;
++  if (VendorInterface::get() != nullptr && vi_ready_) {
++    return vi_init_ok_;
++  }
++  if (VendorInterface::get() == nullptr) {
++    ALOGI("%s: Powering on chip & downloading firmware on-demand for %s",
++          __func__, client_name);
++    if (!EnsureVendorInterfaceLocked([client_name](bool success) {
++          ALOGI("FmHciServer: On-demand VendorInterface init for %s: success=%d",
++                client_name, success);
++        })) {
++      *flag = false;
++      return false;
++    }
++  }
++  vi_ready_cv_.wait_for(lock, std::chrono::seconds(5),
++                        [this]() { return vi_ready_; });
++  if (!vi_ready_ || !vi_init_ok_ || VendorInterface::get() == nullptr) {
++    ALOGE("%s: On-demand VendorInterface init failed/timed out for %s",
++          __func__, client_name);
++    *flag = false;
++    if (!bt_active_ && !fm_active_ && !gps_active_ &&
++        VendorInterface::get() != nullptr) {
++      vi_ready_ = false;
++      vi_init_ok_ = false;
++      VendorInterface::Shutdown();
++    }
++    return false;
++  }
++  return true;
++}
++
++void FmHciServer::ReleaseOnDemand(bool* flag, const char* client_name) {
++  std::lock_guard<std::mutex> lock(vi_mutex_);
++  *flag = false;
++  if (!bt_active_ && !fm_active_ && !gps_active_ &&
++      VendorInterface::get() != nullptr) {
++    ALOGI("%s: %s closed and no active clients; shutting down VendorInterface",
++          __func__, client_name);
++    vi_ready_ = false;
++    vi_init_ok_ = false;
++    VendorInterface::Shutdown();
++  }
++}
++
++bool FmHciServer::AcquireForFm() {
++  return AcquireOnDemand(&fm_active_, "FM");
++}
++
++void FmHciServer::ReleaseForFm() {
++  ReleaseOnDemand(&fm_active_, "FM");
++}
++
++bool FmHciServer::AcquireForGps() {
++  return AcquireOnDemand(&gps_active_, "GPS");
++}
++
++void FmHciServer::ReleaseForGps() {
++  ReleaseOnDemand(&gps_active_, "GPS");
++}
++
++void FmHciServer::ServerLoop() {
++  unlink(kSocketPath);
++
++  server_fd_ = socket(AF_UNIX, SOCK_STREAM, 0);
++  if (server_fd_ < 0) {
++    ALOGE("%s: socket() failed: %s", __func__, strerror(errno));
++    running_ = false;
++    return;
++  }
++
++  struct sockaddr_un addr;
++  memset(&addr, 0, sizeof(addr));
++  addr.sun_family = AF_UNIX;
++  strncpy(addr.sun_path, kSocketPath, sizeof(addr.sun_path) - 1);
++
++  if (bind(server_fd_, (struct sockaddr*)&addr, sizeof(addr)) < 0) {
++    ALOGE("%s: bind() to %s failed: %s", __func__, kSocketPath, strerror(errno));
++    close(server_fd_);
++    server_fd_ = -1;
++    running_ = false;
++    return;
++  }
++
++  // Grant read/write permission to all users so system app can connect
++  chmod(kSocketPath, 0666);
++
++  if (listen(server_fd_, 2) < 0) {
++    ALOGE("%s: listen() failed: %s", __func__, strerror(errno));
++    close(server_fd_);
++    server_fd_ = -1;
++    running_ = false;
++    return;
++  }
++
++  ALOGI("%s: FM HCI Multiplexer listening on %s", __func__, kSocketPath);
++
++  while (running_) {
++    int cfd = accept(server_fd_, nullptr, nullptr);
++    if (cfd < 0) {
++      if (!running_) break;
++      ALOGE("%s: accept() error: %s", __func__, strerror(errno));
++      continue;
++    }
++
++    ALOGI("%s: FM client connected (fd=%d)", __func__, cfd);
++    {
++      std::lock_guard<std::mutex> lock(client_mutex_);
++      if (client_fd_ >= 0) {
++        close(client_fd_);
++      }
++      client_fd_ = cfd;
++    }
++
++    // Power on BCM2076B1 & load firmware immediately when FM opens, even if BT is OFF
++    AcquireForFm();
++
++    uint8_t buf[512];
++    while (running_) {
++      ssize_t n = read(cfd, buf, sizeof(buf));
++      if (n <= 0) {
++        ALOGI("%s: FM client disconnected (n=%zd)", __func__, n);
++        break;
++      }
++
++      VendorInterface* vi = VendorInterface::get();
++      if (vi == nullptr && AcquireForFm()) {
++        vi = VendorInterface::get();
++      }
++
++      if (vi != nullptr) {
++        ssize_t offset = 0;
++        while (offset < n) {
++          if (offset + 4 <= n && buf[offset] == 0x01) {
++            ssize_t pkt_len = 4 + static_cast<ssize_t>(buf[offset + 3]);
++            if (offset + pkt_len <= n) {
++              vi->Send(0x01, buf + offset + 1, pkt_len - 1);
++              offset += pkt_len;
++              continue;
++            }
++          }
++          if (buf[offset] == 0x01 && (n - offset) > 1) {
++            vi->Send(0x01, buf + offset + 1, (n - offset) - 1);
++          } else if (buf[offset] != 0x01) {
++            vi->Send(0x01, buf + offset, n - offset);
++          }
++          break;
++        }
++      } else {
++        ALOGW("%s: VendorInterface not active yet, dropping %zd bytes", __func__, n);
++      }
++    }
++
++    {
++      std::lock_guard<std::mutex> lock(client_mutex_);
++      if (client_fd_ == cfd) {
++        close(client_fd_);
++        client_fd_ = -1;
++      }
++    }
++    ReleaseForFm();
++  }
++
++  unlink(kSocketPath);
++}
++
++bool FmHciServer::HandleIncomingEvent(const ::android::hardware::hidl_vec<uint8_t>& hci_packet) {
++  // Check if this is an FM Command Complete (0x0E with opcode 0xFC15)
++  bool is_fm = false;
++  if (hci_packet.size() >= 5 && hci_packet[0] == 0x0E) {
++    uint16_t opcode = hci_packet[3] | (hci_packet[4] << 8);
++    if (opcode == 0xFC15) {
++      is_fm = true;
++    }
++  }
++
++  if (is_fm) {
++    std::lock_guard<std::mutex> lock(client_mutex_);
++    if (client_fd_ >= 0) {
++      // Forward complete HCI event packet atomically with 0x04 prefix
++      uint8_t out[264];
++      if (1 + hci_packet.size() <= sizeof(out)) {
++        out[0] = 0x04;
++        memcpy(out + 1, hci_packet.data(), hci_packet.size());
++        write(client_fd_, out, 1 + hci_packet.size());
++      } else {
++        uint8_t evt_type = 0x04;
++        write(client_fd_, &evt_type, 1);
++        write(client_fd_, hci_packet.data(), hci_packet.size());
++      }
++      ALOGV("%s: Forwarded FM event (%zu bytes) to client", __func__, hci_packet.size());
++    } else {
++      ALOGV("%s: Dropped FM event (%zu bytes) without connected client", __func__, hci_packet.size());
++    }
++    return true; // Intercepted: do NOT forward to Fluoride BT stack!
++  }
++
++  return false;
++}
++
++}  // namespace implementation
++}  // namespace V1_0
++}  // namespace bluetooth
++}  // namespace hardware
++}  // namespace android
+diff --git a/bluetooth/1.0/default/fm_hci_server.h b/bluetooth/1.0/default/fm_hci_server.h
+new file mode 100644
+index 0000000..e13b842
+--- /dev/null
++++ b/bluetooth/1.0/default/fm_hci_server.h
+@@ -0,0 +1,74 @@
++//
++// Copyright 2026 The LineageOS Project
++//
++// In-HAL HCI Multiplexer for Broadcom BCM2076B1 FM Radio
++//
++
++#pragma once
++
++#include <android/hardware/bluetooth/1.0/IBluetoothHciCallbacks.h>
++#include <hidl/HidlSupport.h>
++#include <atomic>
++#include <condition_variable>
++#include <functional>
++#include <mutex>
++#include <thread>
++#include <vector>
++#include <sys/socket.h>
++#include <sys/un.h>
++#include <unistd.h>
++
++namespace android {
++namespace hardware {
++namespace bluetooth {
++namespace V1_0 {
++namespace implementation {
++
++class FmHciServer {
++ public:
++  static FmHciServer* get();
++
++  void Start();
++  void Stop();
++
++  bool AcquireForBt(const ::android::sp<IBluetoothHciCallbacks>& cb);
++  void ReleaseForBt();
++  bool AcquireForFm();
++  void ReleaseForFm();
++  bool AcquireForGps();
++  void ReleaseForGps();
++
++  bool HandleIncomingEvent(const ::android::hardware::hidl_vec<uint8_t>& hci_packet);
++
++ private:
++  FmHciServer();
++  ~FmHciServer();
++
++  void ServerLoop();
++  bool EnsureVendorInterfaceLocked(
++      std::function<void(bool)> on_init_complete);
++  bool AcquireOnDemand(bool* flag, const char* client_name);
++  void ReleaseOnDemand(bool* flag, const char* client_name);
++
++  std::thread server_thread_;
++  std::atomic<bool> running_{false};
++  int server_fd_{-1};
++  int client_fd_{-1};
++  std::mutex client_mutex_;
++
++  std::mutex vi_mutex_;
++  std::condition_variable vi_ready_cv_;
++  bool vi_ready_{false};
++  bool vi_init_ok_{false};
++  std::vector<std::function<void(bool)>> pending_init_cbs_;
++  bool bt_active_{false};
++  bool fm_active_{false};
++  bool gps_active_{false};
++  ::android::sp<IBluetoothHciCallbacks> bt_cb_;
++};
++
++}  // namespace implementation
++}  // namespace V1_0
++}  // namespace bluetooth
++}  // namespace hardware
++}  // namespace android
+diff --git a/bluetooth/1.0/default/gps_hci_server.cc b/bluetooth/1.0/default/gps_hci_server.cc
+new file mode 100644
+index 0000000..28494b9
+--- /dev/null
++++ b/bluetooth/1.0/default/gps_hci_server.cc
+@@ -0,0 +1,341 @@
++//
++// Copyright 2026 The LineageOS Project
++//
++// In-HAL HCI Multiplexer for Broadcom BCM2076B1 Integrated GPS
++//
++// Broadcom BCM2076B1 GPS-over-HCI framing (verified against stock/MontanaRom
++// bluetooth.default.so BTA_Gps / btif_gps):
++//   - Unix stream socket served to gpsd: /dev/socket/gps/brcm_gps_unix_socket
++//   - TX (gpsd -> BCM2076): accumulate bytes until 0xFC frame delimiter.
++//       * Special 22-byte close marker "GpsSerialCom::Close()\xfc" is NOT
++//         transmitted over HCI; it releases on-demand GPS chip power.
++//       * Otherwise wrap frame (len L, 1 <= L <= 254) into HCI VSC 0xFC89:
++//           [0x89, 0xFC, (L + 1), L, pkt[0..L-1]]
++//         and wait for Command Complete (0x0E, opcode 0xFC89) before sending
++//         the next frame (up to 1000 ms timeout).
++//   - RX (BCM2076 -> gpsd): HCI Vendor-Specific Event 0xFF with sub-event
++//     byte 0x10 (hci_packet[0] == 0xFF && hci_packet[2] == 0x10). Strip the
++//     3-byte header [0xFF, param_len, 0x10] and forward payload to gpsd.
++//
++
++#define LOG_TAG "GpsHciServer"
++
++#include "gps_hci_server.h"
++
++#include "fm_hci_server.h"
++#include "vendor_interface.h"
++
++#include <errno.h>
++#include <log/log.h>
++#include <string.h>
++#include <sys/socket.h>
++#include <sys/stat.h>
++#include <sys/un.h>
++#include <unistd.h>
++
++#include <chrono>
++#include <vector>
++
++namespace android {
++namespace hardware {
++namespace bluetooth {
++namespace V1_0 {
++namespace implementation {
++
++namespace {
++
++constexpr const char* kGpsSocketPath = "/dev/socket/gps/brcm_gps_unix_socket";
++constexpr uint16_t kHciOpcodeGpsWrite = 0xFC89;
++constexpr uint8_t kHciEvtCommandComplete = 0x0E;
++constexpr uint8_t kHciEvtVendorSpecific = 0xFF;
++constexpr uint8_t kBrcmVseSubEventGps = 0x10;
++constexpr uint8_t kGpsFrameDelimiter = 0xFC;
++constexpr size_t kMaxGpsPayloadLen = 254;
++
++constexpr char kGpsStopString[] = "GpsSerialCom::Close()\xfc";
++constexpr size_t kGpsStopStringLen = 22;
++
++}  // namespace
++
++GpsHciServer* GpsHciServer::get() {
++  static GpsHciServer instance;
++  return &instance;
++}
++
++GpsHciServer::GpsHciServer() {}
++
++GpsHciServer::~GpsHciServer() {
++  Stop();
++}
++
++void GpsHciServer::Start() {
++  if (running_.exchange(true)) {
++    return;
++  }
++  server_thread_ = std::thread(&GpsHciServer::ServerLoop, this);
++}
++
++void GpsHciServer::Stop() {
++  if (!running_.exchange(false)) {
++    return;
++  }
++  {
++    std::lock_guard<std::mutex> lock(tx_mutex_);
++    tx_cv_.notify_all();
++  }
++  if (server_fd_ >= 0) {
++    shutdown(server_fd_, SHUT_RDWR);
++    close(server_fd_);
++    server_fd_ = -1;
++  }
++  unlink(kGpsSocketPath);
++  {
++    std::lock_guard<std::mutex> lock(client_mutex_);
++    if (client_fd_ >= 0) {
++      shutdown(client_fd_, SHUT_RDWR);
++      close(client_fd_);
++      client_fd_ = -1;
++    }
++  }
++  if (server_thread_.joinable()) {
++    server_thread_.join();
++  }
++}
++
++bool GpsHciServer::SendToClient(const uint8_t* data, size_t len) {
++  std::lock_guard<std::mutex> lock(client_mutex_);
++  if (client_fd_ < 0 || len == 0) {
++    return false;
++  }
++  size_t sent = 0;
++  while (sent < len) {
++    ssize_t n = send(client_fd_, data + sent, len - sent, MSG_NOSIGNAL);
++    if (n < 0) {
++      if (errno == EINTR) continue;
++      ALOGW("%s: send() to gpsd failed: %s", __func__, strerror(errno));
++      return false;
++    }
++    if (n == 0) {
++      return false;
++    }
++    sent += static_cast<size_t>(n);
++  }
++  return true;
++}
++
++void GpsHciServer::HandleFramedPacket(const uint8_t* pkt, size_t len,
++                                      bool* gps_acquired) {
++  if (len == 0) {
++    return;
++  }
++
++  // Broadcom gpsd sends "GpsSerialCom::Close()\xfc" when closing the GPS port.
++  // Do not transmit this sentinel over HCI; release on-demand chip power.
++  if (len == kGpsStopStringLen && memcmp(pkt, kGpsStopString, kGpsStopStringLen) == 0) {
++    ALOGI("%s: Received GPSStopString from gpsd; releasing GPS power", __func__);
++    if (*gps_acquired) {
++      *gps_acquired = false;
++      FmHciServer::get()->ReleaseForGps();
++    }
++    return;
++  }
++
++  if (len > kMaxGpsPayloadLen) {
++    ALOGW("%s: Dropping oversized GPS frame (%zu bytes)", __func__, len);
++    return;
++  }
++
++  if (!*gps_acquired) {
++    if (!FmHciServer::get()->AcquireForGps()) {
++      ALOGE("%s: Failed to power on BCM2076 for GPS", __func__);
++      return;
++    }
++    *gps_acquired = true;
++  }
++
++  VendorInterface* vi = VendorInterface::get();
++  if (vi == nullptr) {
++    ALOGW("%s: VendorInterface unavailable, re-acquiring for GPS", __func__);
++    if (!FmHciServer::get()->AcquireForGps()) {
++      *gps_acquired = false;
++      return;
++    }
++    vi = VendorInterface::get();
++    if (vi == nullptr) {
++      return;
++    }
++  }
++
++  // HCI VSC 0xFC89: [opcode_lo, opcode_hi, param_total_len, gps_len, payload...]
++  uint8_t cmd[4 + kMaxGpsPayloadLen];
++  cmd[0] = static_cast<uint8_t>(kHciOpcodeGpsWrite & 0xFF);
++  cmd[1] = static_cast<uint8_t>((kHciOpcodeGpsWrite >> 8) & 0xFF);
++  cmd[2] = static_cast<uint8_t>(len + 1);
++  cmd[3] = static_cast<uint8_t>(len);
++  memcpy(cmd + 4, pkt, len);
++
++  {
++    std::lock_guard<std::mutex> lock(tx_mutex_);
++    waiting_cmd_complete_ = true;
++    cmd_complete_received_ = false;
++  }
++
++  vi->Send(0x01 /* HCI_PACKET_TYPE_COMMAND */, cmd, 4 + len);
++
++  {
++    std::unique_lock<std::mutex> lock(tx_mutex_);
++    if (!tx_cv_.wait_for(lock, std::chrono::milliseconds(1000), [this]() {
++          return cmd_complete_received_ || !running_;
++        })) {
++      ALOGW("%s: Timed out waiting for 0xFC89 Command Complete (%zu-byte frame)",
++            __func__, len);
++    }
++    waiting_cmd_complete_ = false;
++  }
++}
++
++void GpsHciServer::ServerLoop() {
++  unlink(kGpsSocketPath);
++
++  server_fd_ = socket(AF_UNIX, SOCK_STREAM, 0);
++  if (server_fd_ < 0) {
++    ALOGE("%s: socket() failed: %s", __func__, strerror(errno));
++    running_ = false;
++    return;
++  }
++
++  struct sockaddr_un addr;
++  memset(&addr, 0, sizeof(addr));
++  addr.sun_family = AF_UNIX;
++  strncpy(addr.sun_path, kGpsSocketPath, sizeof(addr.sun_path) - 1);
++
++  if (bind(server_fd_, reinterpret_cast<struct sockaddr*>(&addr),
++           sizeof(addr)) < 0) {
++    ALOGE("%s: bind() to %s failed: %s", __func__, kGpsSocketPath,
++          strerror(errno));
++    close(server_fd_);
++    server_fd_ = -1;
++    running_ = false;
++    return;
++  }
++
++  // Owned by bluetooth:gps; allow gpsd (uid gps) to connect.
++  chmod(kGpsSocketPath, 0660);
++
++  if (listen(server_fd_, 2) < 0) {
++    ALOGE("%s: listen() failed: %s", __func__, strerror(errno));
++    close(server_fd_);
++    server_fd_ = -1;
++    running_ = false;
++    return;
++  }
++
++  ALOGI("%s: GPS HCI Multiplexer listening on %s", __func__, kGpsSocketPath);
++
++  while (running_) {
++    int cfd = accept(server_fd_, nullptr, nullptr);
++    if (cfd < 0) {
++      if (!running_) break;
++      if (errno == EINTR) continue;
++      ALOGE("%s: accept() error: %s", __func__, strerror(errno));
++      usleep(100000);
++      continue;
++    }
++
++    ALOGI("%s: gpsd client connected (fd=%d)", __func__, cfd);
++    {
++      std::lock_guard<std::mutex> lock(client_mutex_);
++      if (client_fd_ >= 0) {
++        close(client_fd_);
++      }
++      client_fd_ = cfd;
++    }
++
++    bool gps_acquired = false;
++    std::vector<uint8_t> rx_buf;
++    rx_buf.reserve(512);
++    uint8_t raw[512];
++
++    while (running_) {
++      ssize_t n = read(cfd, raw, sizeof(raw));
++      if (n < 0 && errno == EINTR) {
++        continue;
++      }
++      if (n <= 0) {
++        ALOGI("%s: gpsd client disconnected (n=%zd)", __func__, n);
++        break;
++      }
++
++      rx_buf.insert(rx_buf.end(), raw, raw + n);
++
++      size_t start = 0;
++      for (size_t i = 0; i < rx_buf.size(); ++i) {
++        if (rx_buf[i] == kGpsFrameDelimiter) {
++          size_t frame_len = (i - start) + 1;
++          HandleFramedPacket(rx_buf.data() + start, frame_len, &gps_acquired);
++          start = i + 1;
++        }
++      }
++
++      if (start > 0) {
++        rx_buf.erase(rx_buf.begin(), rx_buf.begin() + start);
++      }
++
++      // Guard against malformed non-delimited streams filling memory.
++      if (rx_buf.size() > kMaxGpsPayloadLen) {
++        ALOGW("%s: Flushing %zu bytes without 0xFC delimiter", __func__,
++              rx_buf.size());
++        rx_buf.clear();
++      }
++    }
++
++    {
++      std::lock_guard<std::mutex> lock(client_mutex_);
++      if (client_fd_ == cfd) {
++        close(client_fd_);
++        client_fd_ = -1;
++      }
++    }
++
++    if (gps_acquired) {
++      gps_acquired = false;
++      FmHciServer::get()->ReleaseForGps();
++    }
++  }
++
++  unlink(kGpsSocketPath);
++}
++
++bool GpsHciServer::HandleIncomingEvent(
++    const ::android::hardware::hidl_vec<uint8_t>& hci_packet) {
++  // 1. HCI Command Complete (0x0E) for GPS VSC 0xFC89
++  if (hci_packet.size() >= 5 && hci_packet[0] == kHciEvtCommandComplete) {
++    uint16_t opcode = static_cast<uint16_t>(hci_packet[3]) |
++                      (static_cast<uint16_t>(hci_packet[4]) << 8);
++    if (opcode == kHciOpcodeGpsWrite) {
++      std::lock_guard<std::mutex> lock(tx_mutex_);
++      if (waiting_cmd_complete_) {
++        cmd_complete_received_ = true;
++        tx_cv_.notify_one();
++      }
++      return true;  // Intercepted: do NOT forward to Fluoride BT stack or FM.
++    }
++  }
++
++  // 2. Broadcom Vendor-Specific Event (0xFF) with GPS sub-event 0x10
++  if (hci_packet.size() >= 3 && hci_packet[0] == kHciEvtVendorSpecific &&
++      hci_packet[2] == kBrcmVseSubEventGps) {
++    if (hci_packet.size() > 3) {
++      SendToClient(hci_packet.data() + 3, hci_packet.size() - 3);
++    }
++    return true;  // Intercepted: do NOT forward to Fluoride BT stack or FM.
++  }
++
++  return false;
++}
++
++}  // namespace implementation
++}  // namespace V1_0
++}  // namespace bluetooth
++}  // namespace hardware
++}  // namespace android
+diff --git a/bluetooth/1.0/default/gps_hci_server.h b/bluetooth/1.0/default/gps_hci_server.h
+new file mode 100644
+index 0000000..2bd54ab
+--- /dev/null
++++ b/bluetooth/1.0/default/gps_hci_server.h
+@@ -0,0 +1,60 @@
++//
++// Copyright 2026 The LineageOS Project
++//
++// In-HAL HCI Multiplexer for Broadcom BCM2076B1 Integrated GPS
++// Wire protocol matches ASUS/Broadcom BTA GPS-over-HCI (VSC 0xFC89 / VSE 0x10).
++//
++
++#pragma once
++
++#include <hidl/HidlSupport.h>
++
++#include <atomic>
++#include <condition_variable>
++#include <cstdint>
++#include <mutex>
++#include <thread>
++
++namespace android {
++namespace hardware {
++namespace bluetooth {
++namespace V1_0 {
++namespace implementation {
++
++class GpsHciServer {
++ public:
++  static GpsHciServer* get();
++
++  void Start();
++  void Stop();
++
++  // Intercepts HCI Command Complete for 0xFC89 and Vendor-Specific Event 0xFF
++  // with sub-event 0x10 (Broadcom GPS RX payload). Returns true if consumed.
++  bool HandleIncomingEvent(
++      const ::android::hardware::hidl_vec<uint8_t>& hci_packet);
++
++ private:
++  GpsHciServer();
++  ~GpsHciServer();
++
++  void ServerLoop();
++  void HandleFramedPacket(const uint8_t* pkt, size_t len, bool* gps_acquired);
++  bool SendToClient(const uint8_t* data, size_t len);
++
++  std::thread server_thread_;
++  std::atomic<bool> running_{false};
++  int server_fd_{-1};
++  int client_fd_{-1};
++  std::mutex client_mutex_;
++
++  std::mutex tx_mutex_;
++  std::condition_variable tx_cv_;
++  bool waiting_cmd_complete_{false};
++  bool cmd_complete_received_{false};
++};
++
++}  // namespace implementation
++}  // namespace V1_0
++}  // namespace bluetooth
++}  // namespace hardware
++}  // namespace android
+diff --git a/bluetooth/1.0/default/h4_protocol.cc b/bluetooth/1.0/default/h4_protocol.cc
+index 2459687..eb4ea91 100644
+--- a/bluetooth/1.0/default/h4_protocol.cc
++++ b/bluetooth/1.0/default/h4_protocol.cc
+@@ -96,8 +96,9 @@ void H4Protocol::OnPacketReady() {
+       ALOGE("%s: Unknown packet sent", __func__);
+       break;
+     default:
+-      LOG_ALWAYS_FATAL("%s: Unimplemented packet type %d", __func__,
+-                       static_cast<int>(hci_packet_type_));
++      ALOGW("%s: Discarding unhandled packet type %d", __func__,
++            static_cast<int>(hci_packet_type_));
++      break;
+   }
+   // Get ready for the next type byte.
+   hci_packet_type_ = HCI_PACKET_TYPE_UNKNOWN;
+@@ -128,8 +129,10 @@ void H4Protocol::OnDataReady(int fd) {
+         hci_packet_type_ != HCI_PACKET_TYPE_SCO_DATA &&
+         hci_packet_type_ != HCI_PACKET_TYPE_ISO_DATA &&
+         hci_packet_type_ != HCI_PACKET_TYPE_EVENT) {
+-      LOG_ALWAYS_FATAL("%s: Unimplemented packet type %d", __func__,
+-                       static_cast<int>(hci_packet_type_));
++      ALOGW("%s: Discarding invalid/noise packet type %d", __func__,
++            static_cast<int>(hci_packet_type_));
++      hci_packet_type_ = HCI_PACKET_TYPE_UNKNOWN;
++      return;
+     }
+   } else {
+     hci_packetizer_.OnDataReady(fd, hci_packet_type_);
+diff --git a/bluetooth/1.0/default/vendor_interface.cc b/bluetooth/1.0/default/vendor_interface.cc
+index 1d15dd6..29302f8 100644
+--- a/bluetooth/1.0/default/vendor_interface.cc
++++ b/bluetooth/1.0/default/vendor_interface.cc
+@@ -24,6 +24,8 @@
+ #include <fcntl.h>
+ 
+ #include "bluetooth_address.h"
++#include "fm_hci_server.h"
++#include "gps_hci_server.h"
+ #include "h4_protocol.h"
+ #include "mct_protocol.h"
+ 
+@@ -370,6 +372,11 @@ void VendorInterface::OnTimeout() {
+ }
+ 
+ void VendorInterface::HandleIncomingEvent(const hidl_vec<uint8_t>& hci_packet) {
++  if (FmHciServer::get()->HandleIncomingEvent(hci_packet) ||
++      GpsHciServer::get()->HandleIncomingEvent(hci_packet)) {
++    return;
++  }
++
+   if (internal_command.cb != nullptr &&
+       internal_command_event_match(hci_packet)) {
+     HC_BT_HDR* bt_hdr = WrapPacketAndCopy(HCI_PACKET_TYPE_EVENT, hci_packet);
+diff --git a/graphics/composer/2.1/default/android.hardware.graphics.composer@2.1-service.rc b/graphics/composer/2.1/default/android.hardware.graphics.composer@2.1-service.rc
+index c8fccdc..0da719e 100644
+--- a/graphics/composer/2.1/default/android.hardware.graphics.composer@2.1-service.rc
++++ b/graphics/composer/2.1/default/android.hardware.graphics.composer@2.1-service.rc
+@@ -3,6 +3,7 @@ service vendor.hwcomposer-2-1 /vendor/bin/hw/android.hardware.graphics.composer@
+     class hal animation
+     user system
+     group graphics drmrpc
++    priority -8
+     capabilities SYS_NICE
+     onrestart restart surfaceflinger
+-    task_profiles ServiceCapacityLow
++    task_profiles ProcessCapacityHigh HighPerformance
+diff --git a/graphics/composer/2.1/utils/hwc2on1adapter/HWC2On1Adapter.cpp b/graphics/composer/2.1/utils/hwc2on1adapter/HWC2On1Adapter.cpp
+index 3702171..8ecbaa7 100644
+--- a/graphics/composer/2.1/utils/hwc2on1adapter/HWC2On1Adapter.cpp
++++ b/graphics/composer/2.1/utils/hwc2on1adapter/HWC2On1Adapter.cpp
+@@ -1227,12 +1227,39 @@ bool HWC2On1Adapter::Display::prepare() {
+ 
+     // +1 is for framebuffer target layer.
+     mHwc1RequestedContents->numHwLayers = mLayers.size() + 1;
++    bool hasOpaqueVideoOrRotatedLayer = false;
++    bool hasAlphaOverlayLayer = false;
+     for (auto& layer : mLayers) {
+         auto& hwc1Layer = mHwc1RequestedContents->hwLayers[layer->getHwc1Id()];
+         hwc1Layer.releaseFenceFd = -1;
+         hwc1Layer.acquireFenceFd = -1;
+         ALOGV("Applying states for layer %" PRIu64 " ", layer->getId());
+         layer->applyState(hwc1Layer);
++
++        // Detect Intel Clovertrail+ HWC1.3 Plane A <-> Overlay A desync cases:
++        // ONLY when a rotated (fullscreen landscape ROT_90/ROT_270) opaque video
++        // layer sits under an alpha-blended UI bar, force CLIENT composition to
++        // eliminate top/bottom bar flicker while keeping portrait/feed/mini-player
++        // videos on hardware OVERLAY A (accurate YUV colors & zero GPU scroll lag).
++        bool isRotated = (hwc1Layer.transform & (HWC_TRANSFORM_ROT_90 | HWC_TRANSFORM_ROT_270)) != 0;
++        if (hwc1Layer.blending == HWC_BLENDING_NONE && isRotated) {
++            hasOpaqueVideoOrRotatedLayer = true;
++        } else if (hwc1Layer.blending != HWC_BLENDING_NONE) {
++            hasAlphaOverlayLayer = true;
++        }
++    }
++
++    if (mLayers.size() >= 2 && hasOpaqueVideoOrRotatedLayer && hasAlphaOverlayLayer) {
++        for (auto& layer : mLayers) {
++            auto& hwc1Layer = mHwc1RequestedContents->hwLayers[layer->getHwc1Id()];
++            // Force all layers to CLIENT (GLES) via HWC_SKIP_LAYER so video +
++            // alpha UI bars are composited atomically into one framebuffer.
++            // (Setting compositionType=HWC_FRAMEBUFFER before prepare() is a
++            // no-op because hwcomposer.clovertrail.so overwrites it.)
++            // With ACodec 32-row NV12_VED height alignment, GLES renders
++            // 0x7FA00E00 with exact UV alignment and zero green bar/chroma shift.
++            hwc1Layer.flags |= HWC_SKIP_LAYER;
++        }
+     }
+ 
+     prepareFramebufferTarget();
+diff --git a/graphics/mapper/2.1/utils/passthrough/include/mapper-passthrough/2.1/Gralloc0Hal.h b/graphics/mapper/2.1/utils/passthrough/include/mapper-passthrough/2.1/Gralloc0Hal.h
+index 13df3bc..4e35c1f 100644
+--- a/graphics/mapper/2.1/utils/passthrough/include/mapper-passthrough/2.1/Gralloc0Hal.h
++++ b/graphics/mapper/2.1/utils/passthrough/include/mapper-passthrough/2.1/Gralloc0Hal.h
+@@ -41,7 +41,7 @@ class Gralloc0HalImpl : public V2_0::passthrough::detail::Gralloc0HalImpl<Hal> {
+              return Error::BAD_VALUE;
+          }
+ 
+-         if (!mModule->validateBufferSize) {
++         if (mMinor < 3 || !mModule->validateBufferSize) {
+              return Error::NONE;
+          }
+ 
+@@ -58,7 +58,9 @@ class Gralloc0HalImpl : public V2_0::passthrough::detail::Gralloc0HalImpl<Hal> {
+      }
+      Error getTransportSize(const native_handle_t* bufferHandle, uint32_t* outNumFds,
+                             uint32_t* outNumInts) override {
+-         if (!mModule->getTransportSize) {
++         // gralloc0 modules below 0.3 place vendor hooks in reserved_proc[] slots
++         // before getTransportSize existed (added for IMapper 2.1).
++         if (mMinor < 3 || !mModule->getTransportSize) {
+              *outNumFds = bufferHandle->numFds;
+              *outNumInts = bufferHandle->numInts;
+              return Error::NONE;
+@@ -84,6 +86,7 @@ class Gralloc0HalImpl : public V2_0::passthrough::detail::Gralloc0HalImpl<Hal> {
+    private:
+     using BaseType2_0 = V2_0::passthrough::detail::Gralloc0HalImpl<Hal>;
+     using BaseType2_0::createDescriptor;
++    using BaseType2_0::mMinor;
+     using BaseType2_0::mModule;
+ };
+ 

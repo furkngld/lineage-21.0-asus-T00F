@@ -1,0 +1,12 @@
+on post-fs-data
+    mkdir /data/gps 0771 gps system
+    chown gps system /data/gps
+    mkdir /data/gps/log 0770 gps system
+    chown gps system /data/gps/log
+    restorecon_recursive /data/gps
+
+service gpsd /system/bin/gpsd -c /system/etc/gpsconfig_NoHULA.xml
+    class main
+    user gps
+    group system inet radio net_admin bluetooth
+    seclabel u:r:gpsd:s0

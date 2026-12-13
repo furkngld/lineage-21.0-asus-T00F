@@ -1,0 +1,31 @@
+diff --git a/tools/releasetools/common.py b/tools/releasetools/common.py
+index 8ae3886..2e69685 100644
+--- a/tools/releasetools/common.py
++++ b/tools/releasetools/common.py
+@@ -3678,7 +3678,8 @@ PARTITION_TYPES = {
+     "emmc": "EMMC",
+     "f2fs": "EMMC",
+     "squashfs": "EMMC",
+-    "erofs": "EMMC"
++    "erofs": "EMMC",
++    "osip": "OSIP"
+ }
+ 
+ 
+diff --git a/tools/releasetools/edify_generator.py b/tools/releasetools/edify_generator.py
+index 40f85ea..6956f1b 100644
+--- a/tools/releasetools/edify_generator.py
++++ b/tools/releasetools/edify_generator.py
+@@ -444,6 +444,12 @@ class EdifyGenerator(object):
+         else:
+           self.script.append(
+               'package_extract_file("%(fn)s", %(device)s);' % args)
++      elif partition_type == "OSIP":
++        self.script.append(
++            'write_osip_image(package_extract_file("%(fn)s"), "%(target)s");' % {
++                'fn': fn,
++                'target': mount_point.lstrip("/"),
++            })
+       else:
+         raise ValueError(
+             "don't know how to write \"%s\" partitions" % p.fs_type)

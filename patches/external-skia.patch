@@ -1,0 +1,15 @@
+diff --git a/src/gpu/ganesh/gl/GrGLCaps.cpp b/src/gpu/ganesh/gl/GrGLCaps.cpp
+index 7bdbe4f..25fae4e 100644
+--- a/src/gpu/ganesh/gl/GrGLCaps.cpp
++++ b/src/gpu/ganesh/gl/GrGLCaps.cpp
+@@ -2687,7 +2687,9 @@ void GrGLCaps::initFormatTable(const GrGLContextInfo& ctxInfo, const GrGLInterfa
+         if (GR_IS_GR_GL(standard)) {
+             rg8Support = version >= GR_GL_VER(3, 0) || ctxInfo.hasExtension("GL_ARB_texture_rg");
+         } else if (GR_IS_GR_GL_ES(standard)) {
+-            rg8Support = version >= GR_GL_VER(3, 0) || ctxInfo.hasExtension("GL_EXT_texture_rg");
++            // PowerVR SGX54x GL_RG_EXT glTexSubImage2D hits ~430ms CPU Morton untwiddle.
++            rg8Support = ctxInfo.renderer() != GrGLRenderer::kPowerVR54x &&
++                         (version >= GR_GL_VER(3, 0) || ctxInfo.hasExtension("GL_EXT_texture_rg"));
+         } else if (GR_IS_GR_WEBGL(standard)) {
+             rg8Support = version >= GR_GL_VER(2, 0);
+         }

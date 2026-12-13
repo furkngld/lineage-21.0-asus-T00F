@@ -1,0 +1,111 @@
+diff --git a/cmds/bootanimation/BootAnimation.cpp b/cmds/bootanimation/BootAnimation.cpp
+index 58d8ebf..d40b503 100644
+--- a/cmds/bootanimation/BootAnimation.cpp
++++ b/cmds/bootanimation/BootAnimation.cpp
+@@ -373,8 +373,9 @@ status_t BootAnimation::initTexture(FileMap* map, int* width, int* height,
+     switch (bitmapInfo.format) {
+         case ANDROID_BITMAP_FORMAT_RGBA_8888:
+             if (!mUseNpotTextures && (tw != w || th != h)) {
++                std::vector<uint8_t> zeros(static_cast<size_t>(tw) * th * 4, 0);
+                 glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, tw, th, 0, GL_RGBA,
+-                        GL_UNSIGNED_BYTE, nullptr);
++                        GL_UNSIGNED_BYTE, zeros.data());
+                 glTexSubImage2D(GL_TEXTURE_2D, 0,
+                         0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+             } else {
+@@ -385,8 +386,9 @@ status_t BootAnimation::initTexture(FileMap* map, int* width, int* height,
+ 
+         case ANDROID_BITMAP_FORMAT_RGB_565:
+             if (!mUseNpotTextures && (tw != w || th != h)) {
++                std::vector<uint8_t> zeros(static_cast<size_t>(tw) * th * 2, 0);
+                 glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, tw, th, 0, GL_RGB,
+-                        GL_UNSIGNED_SHORT_5_6_5, nullptr);
++                        GL_UNSIGNED_SHORT_5_6_5, zeros.data());
+                 glTexSubImage2D(GL_TEXTURE_2D, 0,
+                         0, 0, w, h, GL_RGB, GL_UNSIGNED_SHORT_5_6_5, pixels);
+             } else {
+diff --git a/libs/hwui/HardwareBitmapUploader.cpp b/libs/hwui/HardwareBitmapUploader.cpp
+index 27ea150..7f0e73c 100644
+--- a/libs/hwui/HardwareBitmapUploader.cpp
++++ b/libs/hwui/HardwareBitmapUploader.cpp
+@@ -32,6 +32,7 @@
+ #include <gui/TraceUtils.h>
+ #include <utils/GLUtils.h>
+ #include <utils/NdkUtils.h>
++#include <cutils/properties.h>
+ #include <utils/Trace.h>
+ 
+ #include <thread>
+@@ -324,6 +325,8 @@ bool HardwareBitmapUploader::hasAlpha8Support() {
+ }
+ 
+ static FormatInfo determineFormat(const SkBitmap& skBitmap, bool usingGL) {
++    static const bool sDisableHwBitmaps = property_get_bool("ro.hwui.disable_hardware_bitmaps", false);
++    if (sDisableHwBitmaps) return {};
+     FormatInfo formatInfo;
+     switch (skBitmap.info().colorType()) {
+         case kRGBA_8888_SkColorType:
+diff --git a/libs/hwui/jni/BitmapFactory.cpp b/libs/hwui/jni/BitmapFactory.cpp
+index 3d0a534..021e49a 100644
+--- a/libs/hwui/jni/BitmapFactory.cpp
++++ b/libs/hwui/jni/BitmapFactory.cpp
+@@ -1,3 +1,4 @@
++#include <cutils/properties.h>
+ #include "BitmapFactory.h"
+ 
+ #include <Gainmap.h>
+@@ -336,7 +337,8 @@ static jobject doDecode(JNIEnv* env, std::unique_ptr<SkStreamRewindable> stream,
+ 
+         jobject jconfig = env->GetObjectField(options, gOptions_configFieldID);
+         prefColorType = GraphicsJNI::getNativeBitmapColorType(env, jconfig);
+-        isHardware = GraphicsJNI::isHardwareConfig(env, jconfig);
++        static const bool sDisableHwBitmaps = property_get_bool("ro.hwui.disable_hardware_bitmaps", false);
++        isHardware = !sDisableHwBitmaps && GraphicsJNI::isHardwareConfig(env, jconfig);
+         isMutable = env->GetBooleanField(options, gOptions_mutableFieldID);
+         requireUnpremultiplied = !env->GetBooleanField(options, gOptions_premultipliedFieldID);
+         javaBitmap = env->GetObjectField(options, gOptions_bitmapFieldID);
+diff --git a/libs/hwui/jni/ImageDecoder.cpp b/libs/hwui/jni/ImageDecoder.cpp
+index 6744c6c..1a7a7d6 100644
+--- a/libs/hwui/jni/ImageDecoder.cpp
++++ b/libs/hwui/jni/ImageDecoder.cpp
+@@ -32,6 +32,7 @@
+ #include <SkStream.h>
+ #include <SkString.h>
+ #include <androidfw/Asset.h>
++#include <cutils/properties.h>
+ #include <fcntl.h>
+ #include <gui/TraceUtils.h>
+ #include <hwui/Bitmap.h>
+@@ -290,7 +291,8 @@ static jobject ImageDecoder_nDecodeBitmap(JNIEnv* env, jobject /*clazz*/, jlong
+         colorType = decoder->mCodec->computeOutputColorType(colorType);
+     }
+ 
+-    const bool isHardware = !requireMutable
++    static const bool sDisableHwBitmaps = property_get_bool("ro.hwui.disable_hardware_bitmaps", false);
++    const bool isHardware = !sDisableHwBitmaps && !requireMutable
+         && (allocator == kDefault_Allocator ||
+             allocator == kHardware_Allocator)
+         && colorType != kGray_8_SkColorType;
+diff --git a/services/core/java/com/android/server/WiredAccessoryManager.java b/services/core/java/com/android/server/WiredAccessoryManager.java
+index c94fc4f..8c2d4de 100644
+--- a/services/core/java/com/android/server/WiredAccessoryManager.java
++++ b/services/core/java/com/android/server/WiredAccessoryManager.java
+@@ -814,11 +814,13 @@ final class WiredAccessoryManager implements WiredAccessoryCallbacks {
+             int[] maskAndState = {0, 0};
+             // extcon event state changes from kernel4.9
+             // new state will be like STATE=MICROPHONE=1\nHEADPHONE=0
+-            if (extconInfo.hasCableType(ExtconInfo.EXTCON_HEADPHONE)) {
+-                updateBit(maskAndState, BIT_HEADSET_NO_MIC, status, ExtconInfo.EXTCON_HEADPHONE);
+-            }
+-            if (extconInfo.hasCableType(ExtconInfo.EXTCON_MICROPHONE)) {
+-                updateBit(maskAndState, BIT_HEADSET, status, ExtconInfo.EXTCON_MICROPHONE);
++            if (!mUseDevInputEventForAudioJack) {
++                if (extconInfo.hasCableType(ExtconInfo.EXTCON_HEADPHONE)) {
++                    updateBit(maskAndState, BIT_HEADSET_NO_MIC, status, ExtconInfo.EXTCON_HEADPHONE);
++                }
++                if (extconInfo.hasCableType(ExtconInfo.EXTCON_MICROPHONE)) {
++                    updateBit(maskAndState, BIT_HEADSET, status, ExtconInfo.EXTCON_MICROPHONE);
++                }
+             }
+             if (extconInfo.hasCableType(ExtconInfo.EXTCON_HDMI)) {
+                 updateBit(maskAndState, BIT_HDMI_AUDIO, status, ExtconInfo.EXTCON_HDMI);

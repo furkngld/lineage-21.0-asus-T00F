@@ -1,0 +1,65 @@
+diff --git a/Android.bp b/Android.bp
+index 6d4472f93..be09ae7ea 100644
+--- a/Android.bp
++++ b/Android.bp
+@@ -473,6 +473,25 @@ cc_library_static {
+     stl: "c++_shared",
+ }
+ 
++cc_library_shared {
++    name: "libconscrypt_gmscore_jni",
++    defaults: ["libjavacrypto-defaults"],
++    cflags: [
++        "-DJNI_JARJAR_PREFIX=com/google/android/gms/",
++        "-DCONSCRYPT_UNBUNDLED",
++    ],
++    local_include_dirs: ["common/src/jni/unbundled/include"],
++    static_libs: [
++        "libssl",
++        "libcrypto_static",
++    ],
++    shared_libs: [
++        "liblog",
++    ],
++    stl: "c++_static",
++}
++
++
+ // Make the conscrypt-tests library.
+ java_test {
+     name: "conscrypt-tests",
+diff --git a/common/src/jni/main/cpp/conscrypt/jniutil.cc b/common/src/jni/main/cpp/conscrypt/jniutil.cc
+index 384bcb807..27d825db4 100644
+--- a/common/src/jni/main/cpp/conscrypt/jniutil.cc
++++ b/common/src/jni/main/cpp/conscrypt/jniutil.cc
+@@ -90,11 +90,30 @@ void jniRegisterNativeMethods(JNIEnv* env, const char* className, const JNINativ
+         env->FatalError(msg);
+     }
+ 
++#ifdef CONSCRYPT_UNBUNDLED
++    int registered = 0;
++    for (int i = 0; i < numMethods; ++i) {
++        if (env->RegisterNatives(c.get(), &gMethods[i], 1) < 0) {
++            if (env->ExceptionCheck()) {
++                env->ExceptionClear();
++            }
++        } else {
++            ++registered;
++        }
++    }
++    if (registered == 0) {
++        char* msg;
++        (void)asprintf(&msg, "RegisterNatives registered 0 methods for '%s'; aborting...",
++                       className);
++        env->FatalError(msg);
++    }
++#else
+     if (env->RegisterNatives(c.get(), gMethods, numMethods) < 0) {
+         char* msg;
+         (void)asprintf(&msg, "RegisterNatives failed for '%s'; aborting...", className);
+         env->FatalError(msg);
+     }
++#endif
+ }
+ 
+ int jniGetFDFromFileDescriptor(JNIEnv* env, jobject fileDescriptor) {

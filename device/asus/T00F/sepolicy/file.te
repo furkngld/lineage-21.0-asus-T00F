@@ -1,0 +1,52 @@
+# Asusconfig
+type config_file, file_type;
+
+# Touch key control exposed by the Synaptics procfs driver.
+type proc_touchscreen, fs_type, proc_type;
+
+# Bluetooth
+type bluetooth_device, dev_type;
+
+# Display
+type sysfs_touchscreen, fs_type, sysfs_type;
+
+# Factory
+type factory_file, file_type, data_file_type;
+
+# Houdini
+type cpuinfo_file, system_file_type, file_type;
+
+# Media
+type media_efs_file, file_type;
+
+# Radio
+type radio_cache_file, file_type, data_file_type;
+type radio_log_file, file_type, data_file_type;
+type radio_sysfs_file, fs_type, sysfs_type;
+
+# Tee device
+# We need to violate a neverallow for tee_device so redefine it as our
+# own device and take care of it ourselves.  Since Google made this
+# device 0666 on fugu and it appears to have its own access control mechanism,
+# we will grant rights which might otherwise be scary to userspace domains.
+type asus_tee_device, dev_type;
+
+# Thermal
+type sysfs_coretemp, fs_type, sysfs_type;
+type sysfs_thermal_writable, fs_type, sysfs_type;
+
+type sensors_socket, file_type;
+type sensors_data_file, file_type, data_file_type, core_data_file_type;
+
+# FM Radio & GPS HCI sockets and GPS daemon data
+type fm_hci_socket, file_type;
+type gps_hci_socket, file_type;
+type gps_data_file, file_type, data_file_type, core_data_file_type;
+
+# Device-specific sysfs & proc labels for Enforcing mode
+type sysfs_wifi_writable, fs_type, sysfs_type;
+type sysfs_watchdog, fs_type, sysfs_type;
+type sysfs_sdis, fs_type, sysfs_type;
+type sysfs_mmc_queue, fs_type, sysfs_type;
+type sysfs_sfi, fs_type, sysfs_type;
+type proc_otp, fs_type, proc_type;

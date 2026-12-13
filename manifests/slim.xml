@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<manifest>
+  <!-- Slim manifest for x86 ASUS Zenfone 5 (T00F/T00J) on GitHub Actions free runners. -->
+  <!-- Excludes unused prebuilt ARM64/x86_64 kernels, emulators, ARM GCC, and non-x86 WebViews (~30+ GB saved). -->
+  <remove-project name="device/generic/arm64" /> <!-- device/generic/arm64 -->
+  <remove-project name="device/generic/goldfish" /> <!-- device/generic/goldfish -->
+  <remove-project name="device/generic/goldfish-opengl" /> <!-- device/generic/goldfish-opengl -->
+  <remove-project name="device/generic/mini-emulator-arm64" /> <!-- device/generic/mini-emulator-arm64 -->
+  <remove-project name="LineageOS/android_device_google_atv" /> <!-- device/google/atv -->
+  <remove-project name="device/google/cuttlefish_prebuilts" /> <!-- device/google/cuttlefish_prebuilts -->
+  <remove-project name="device/google/cuttlefish_vmm" /> <!-- device/google/cuttlefish_vmm -->
+  <remove-project name="kernel/prebuilts/4.19/arm64" /> <!-- kernel/prebuilts/4.19/arm64 -->
+  <remove-project name="kernel/prebuilts/5.4/arm64" /> <!-- kernel/prebuilts/5.4/arm64 -->
+  <remove-project name="kernel/prebuilts/5.4/x86-64" /> <!-- kernel/prebuilts/5.4/x86_64 -->
+  <remove-project name="kernel/prebuilts/5.10/arm64" /> <!-- kernel/prebuilts/5.10/arm64 -->
+  <remove-project name="kernel/prebuilts/5.10/x86-64" /> <!-- kernel/prebuilts/5.10/x86_64 -->
+  <remove-project name="kernel/prebuilts/5.15/arm64" /> <!-- kernel/prebuilts/5.15/arm64 -->
+  <remove-project name="kernel/prebuilts/5.15/x86-64" /> <!-- kernel/prebuilts/5.15/x86_64 -->
+  <remove-project name="kernel/prebuilts/6.1/arm64" /> <!-- kernel/prebuilts/6.1/arm64 -->
+  <remove-project name="kernel/prebuilts/6.1/x86-64" /> <!-- kernel/prebuilts/6.1/x86_64 -->
+  <remove-project name="kernel/prebuilts/6.6/arm64" /> <!-- kernel/prebuilts/6.6/arm64 -->
+  <remove-project name="kernel/prebuilts/6.6/x86-64" /> <!-- kernel/prebuilts/6.6/x86_64 -->
+  <remove-project name="kernel/prebuilts/mainline/arm64" /> <!-- kernel/prebuilts/mainline/arm64 -->
+  <remove-project name="kernel/prebuilts/mainline/x86-64" /> <!-- kernel/prebuilts/mainline/x86_64 -->
+  <remove-project name="kernel/prebuilts/common-modules/virtual-device/4.19/arm64" /> <!-- kernel/prebuilts/common-modules/virtual-device/4.19/arm64 -->
+  <remove-project name="kernel/prebuilts/common-modules/virtual-device/4.19/x86-64" /> <!-- kernel/prebuilts/common-modules/virtual-device/4.19/x86-64 -->
+  <remove-project name="kernel/prebuilts/common-modules/virtual-device/5.4/arm64" /> <!-- kernel/prebuilts/common-modules/virtual-device/5.4/arm64 -->
+  <remove-project name="kernel/prebuilts/common-modules/virtual-device/5.4/x86-64" /> <!-- kernel/prebuilts/common-modules/virtual-device/5.4/x86-64 -->
+  <remove-project name="kernel/prebuilts/common-modules/virtual-device/5.10/arm64" /> <!-- kernel/prebuilts/common-modules/virtual-device/5.10/arm64 -->
+  <remove-project name="kernel/prebuilts/common-modules/virtual-device/5.10/x86-64" /> <!-- kernel/prebuilts/common-modules/virtual-device/5.10/x86-64 -->
+  <remove-project name="kernel/prebuilts/common-modules/virtual-device/5.15/arm64" /> <!-- kernel/prebuilts/common-modules/virtual-device/5.15/arm64 -->
+  <remove-project name="kernel/prebuilts/common-modules/virtual-device/5.15/x86-64" /> <!-- kernel/prebuilts/common-modules/virtual-device/5.15/x86-64 -->
+  <remove-project name="kernel/prebuilts/common-modules/virtual-device/6.1/arm64" /> <!-- kernel/prebuilts/common-modules/virtual-device/6.1/arm64 -->
+  <remove-project name="kernel/prebuilts/common-modules/virtual-device/6.1/x86-64" /> <!-- kernel/prebuilts/common-modules/virtual-device/6.1/x86-64 -->
+  <remove-project name="kernel/prebuilts/common-modules/virtual-device/6.6/arm64" /> <!-- kernel/prebuilts/common-modules/virtual-device/6.6/arm64 -->
+  <remove-project name="kernel/prebuilts/common-modules/virtual-device/6.6/x86-64" /> <!-- kernel/prebuilts/common-modules/virtual-device/6.6/x86-64 -->
+  <remove-project name="kernel/prebuilts/common-modules/virtual-device/mainline/arm64" /> <!-- kernel/prebuilts/common-modules/virtual-device/mainline/arm64 -->
+  <remove-project name="kernel/prebuilts/common-modules/virtual-device/mainline/x86-64" /> <!-- kernel/prebuilts/common-modules/virtual-device/mainline/x86-64 -->
+  <remove-project name="platform/prebuilts/gcc/linux-x86/host/x86_64-w64-mingw32-4.8" /> <!-- prebuilts/gcc/linux-x86/host/x86_64-w64-mingw32-4.8 -->
+  <remove-project name="platform/prebuilts/qemu-kernel" /> <!-- prebuilts/qemu-kernel -->
+  <remove-project name="trusty/app/avb" /> <!-- trusty/user/app/avb -->
+  <remove-project name="trusty/app/cast-auth" /> <!-- trusty/user/app/cast-auth -->
+  <remove-project name="trusty/app/confirmationui" /> <!-- trusty/user/app/confirmationui -->
+  <remove-project name="trusty/app/gatekeeper" /> <!-- trusty/user/app/gatekeeper -->
+  <remove-project name="trusty/app/keymaster" /> <!-- trusty/user/app/keymaster -->
+  <remove-project name="trusty/app/keymint" /> <!-- trusty/user/app/keymint -->
+  <remove-project name="trusty/app/sample" /> <!-- trusty/user/app/sample -->
+  <remove-project name="trusty/app/secretkeeper" /> <!-- trusty/user/app/secretkeeper -->
+  <remove-project name="trusty/app/storage" /> <!-- trusty/user/app/storage -->
+  <remove-project name="trusty/device/arm/generic-arm64" /> <!-- trusty/device/arm/generic-arm64 -->
+  <remove-project name="trusty/device/arm/vexpress-a15" /> <!-- trusty/device/arm/vexpress-a15 -->
+  <remove-project name="trusty/device/nxp/imx7d" /> <!-- trusty/device/nxp/imx7d -->
+  <remove-project name="trusty/device/x86/generic-x86_64" /> <!-- trusty/device/x86/generic-x86_64 -->
+  <remove-project name="trusty/host/common" /> <!-- trusty/host/common -->
+  <remove-project name="trusty/interfaces" /> <!-- trusty/interfaces -->
+  <remove-project name="trusty/lib" /> <!-- trusty/user/base -->
+  <remove-project name="trusty/lk/nxp" /> <!-- trusty/hardware/nxp -->
+  <remove-project name="trusty/lk/trusty" /> <!-- trusty/kernel -->
+  <remove-project name="trusty/vendor/google/aosp" /> <!-- trusty/vendor/google/aosp -->
+  <remove-project name="LineageOS/android_external_chromium-webview_prebuilt_arm" /> <!-- external/chromium-webview/prebuilt/arm -->
+  <remove-project name="LineageOS/android_external_chromium-webview_prebuilt_arm64" /> <!-- external/chromium-webview/prebuilt/arm64 -->
+  <remove-project name="LineageOS/android_external_chromium-webview_prebuilt_x86_64" /> <!-- external/chromium-webview/prebuilt/x86_64 -->
+  <remove-project name="LineageOS/android_prebuilts_clang_kernel_linux-x86_clang-r416183b" /> <!-- prebuilts/clang/kernel/linux-x86/clang-r416183b -->
+  <remove-project name="LineageOS/android_prebuilts_gcc_linux-x86_aarch64_aarch64-linux-android-4.9" /> <!-- prebuilts/gcc/linux-x86/aarch64/aarch64-linux-android-4.9 -->
+  <remove-project name="LineageOS/android_prebuilts_gcc_linux-x86_arm_arm-linux-androideabi-4.9" /> <!-- prebuilts/gcc/linux-x86/arm/arm-linux-androideabi-4.9 -->
+  <remove-project name="LineageOS-UL/android_device_google_cuttlefish" /> <!-- device/google/cuttlefish -->
+</manifest>

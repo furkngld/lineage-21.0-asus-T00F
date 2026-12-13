@@ -1,0 +1,193 @@
+diff --git a/libs/binder/IPCThreadState.cpp b/libs/binder/IPCThreadState.cpp
+index ef96f80..0b0566d 100644
+--- a/libs/binder/IPCThreadState.cpp
++++ b/libs/binder/IPCThreadState.cpp
+@@ -741,8 +741,9 @@ void IPCThreadState::joinThreadPool(bool isMain)
+         result = getAndExecuteCommand();
+ 
+         if (result < NO_ERROR && result != TIMED_OUT && result != -ECONNREFUSED && result != -EBADF) {
+-            LOG_ALWAYS_FATAL("getAndExecuteCommand(fd=%d) returned unexpected error %d, aborting",
++            ALOGW("getAndExecuteCommand(fd=%d) returned error %d, exiting thread pool loop",
+                   mProcess->mDriverFD, result);
++            break;
+         }
+ 
+         // Let this thread exit the thread pool if it is no longer
+diff --git a/libs/renderengine/gl/GLESRenderEngine.cpp b/libs/renderengine/gl/GLESRenderEngine.cpp
+index a512b9a..e297afb 100644
+--- a/libs/renderengine/gl/GLESRenderEngine.cpp
++++ b/libs/renderengine/gl/GLESRenderEngine.cpp
+@@ -140,6 +140,28 @@ private:
+ using base::StringAppendF;
+ using ui::Dataspace;
+ 
++// Cache per-EGLImage FBOs for cached FramebufferSurface buffers so PowerVR SGX
++// does not rebuild its TBDR RenderTarget and re-validate completeness every frame.
++static std::mutex sCachedFbosMutex;
++static std::unordered_map<EGLImageKHR, std::pair<uint32_t, uint32_t>> sCachedFbos;
++
++static void destroyCachedFbo(EGLImageKHR img) {
++    if (img == EGL_NO_IMAGE_KHR) return;
++    uint32_t tex = 0;
++    uint32_t fbo = 0;
++    {
++        std::lock_guard<std::mutex> lock(sCachedFbosMutex);
++        auto it = sCachedFbos.find(img);
++        if (it != sCachedFbos.end()) {
++            tex = it->second.first;
++            fbo = it->second.second;
++            sCachedFbos.erase(it);
++        }
++    }
++    if (fbo) glDeleteFramebuffers(1, &fbo);
++    if (tex) glDeleteTextures(1, &tex);
++}
++
+ static status_t selectConfigForAttribute(EGLDisplay dpy, EGLint const* attrs, EGLint attribute,
+                                          EGLint wanted, EGLConfig* outConfig) {
+     EGLint numConfigs = -1, n = 0;
+@@ -944,6 +966,59 @@ status_t GLESRenderEngine::bindFrameBuffer(Framebuffer* framebuffer) {
+     ATRACE_CALL();
+     GLFramebuffer* glFramebuffer = static_cast<GLFramebuffer*>(framebuffer);
+     EGLImageKHR eglImage = glFramebuffer->getEGLImage();
++
++    if (!mInProtectedContext && eglImage != EGL_NO_IMAGE_KHR) {
++        bool isCachedImage = false;
++        {
++            std::lock_guard<std::mutex> lock(mFramebufferImageCacheMutex);
++            for (const auto& entry : mFramebufferImageCache) {
++                if (entry.second == eglImage) {
++                    isCachedImage = true;
++                    break;
++                }
++            }
++        }
++        if (isCachedImage) {
++            uint32_t cachedFbo = 0;
++            {
++                std::lock_guard<std::mutex> lock(sCachedFbosMutex);
++                auto it = sCachedFbos.find(eglImage);
++                if (it != sCachedFbos.end()) {
++                    cachedFbo = it->second.second;
++                }
++            }
++            if (cachedFbo != 0) {
++                glBindFramebuffer(GL_FRAMEBUFFER, cachedFbo);
++                return NO_ERROR;
++            }
++            uint32_t cachedTex = 0;
++            glGenTextures(1, &cachedTex);
++            glGenFramebuffers(1, &cachedFbo);
++            glBindTexture(GL_TEXTURE_2D, cachedTex);
++            glEGLImageTargetTexture2DOES(GL_TEXTURE_2D, (GLeglImageOES)eglImage);
++            glBindFramebuffer(GL_FRAMEBUFFER, cachedFbo);
++            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, cachedTex,
++                                   0);
++            uint32_t glStatus = glCheckFramebufferStatus(GL_FRAMEBUFFER);
++            if (glStatus != GL_FRAMEBUFFER_COMPLETE_OES) {
++                ALOGE("glCheckFramebufferStatusOES error %d", glStatus);
++                glBindFramebuffer(GL_FRAMEBUFFER, 0);
++                glDeleteFramebuffers(1, &cachedFbo);
++                glDeleteTextures(1, &cachedTex);
++                return BAD_VALUE;
++            }
++            {
++                std::lock_guard<std::mutex> lock(sCachedFbosMutex);
++                auto [it, inserted] = sCachedFbos.emplace(eglImage, std::make_pair(cachedTex, cachedFbo));
++                if (!inserted) {
++                    glBindFramebuffer(GL_FRAMEBUFFER, it->second.second);
++                    glDeleteFramebuffers(1, &cachedFbo);
++                    glDeleteTextures(1, &cachedTex);
++                }
++            }
++            return NO_ERROR;
++        }
++    }
+     uint32_t textureName = glFramebuffer->getTextureName();
+     uint32_t framebufferName = glFramebuffer->getFramebufferName();
+ 
+@@ -1001,6 +1076,7 @@ void GLESRenderEngine::cleanFramebufferCache() {
+     while (!mFramebufferImageCache.empty()) {
+         EGLImageKHR expired = mFramebufferImageCache.front().second;
+         mFramebufferImageCache.pop_front();
++        destroyCachedFbo(expired);
+         eglDestroyImageKHR(mEGLDisplay, expired);
+         DEBUG_EGL_IMAGE_TRACKER_DESTROY();
+     }
+diff --git a/libs/renderengine/gl/GLFramebuffer.cpp b/libs/renderengine/gl/GLFramebuffer.cpp
+index 58d6caa..a2d1e54 100644
+--- a/libs/renderengine/gl/GLFramebuffer.cpp
++++ b/libs/renderengine/gl/GLFramebuffer.cpp
+@@ -73,7 +73,7 @@ void GLFramebuffer::allocateBuffers(uint32_t width, uint32_t height, void* data)
+     ATRACE_CALL();
+ 
+     glBindTexture(GL_TEXTURE_2D, mTextureName);
+-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, width, height, 0, GL_RGB, GL_UNSIGNED_BYTE, data);
++    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
+     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_MIRRORED_REPEAT);
+diff --git a/libs/ui/GraphicBufferMapper.cpp b/libs/ui/GraphicBufferMapper.cpp
+index b6ab2f5..66b58c9 100644
+--- a/libs/ui/GraphicBufferMapper.cpp
++++ b/libs/ui/GraphicBufferMapper.cpp
+@@ -29,6 +29,7 @@
+ #include <sync/sync.h>
+ #pragma clang diagnostic pop
+ 
++#include <cutils/properties.h>
+ #include <utils/Log.h>
+ #include <utils/Trace.h>
+ 
+@@ -51,6 +52,12 @@ using LockResult = GraphicBufferMapper::LockResult;
+ ANDROID_SINGLETON_STATIC_INSTANCE( GraphicBufferMapper )
+ 
+ void GraphicBufferMapper::preloadHal() {
++    static const int sForceMapperVersion =
++            property_get_int32("ro.hardware.gralloc.mapper_version", 0);
++    if (sForceMapperVersion == 2) {
++        Gralloc2Mapper::preload();
++        return;
++    }
+     Gralloc2Mapper::preload();
+     Gralloc3Mapper::preload();
+     Gralloc4Mapper::preload();
+@@ -58,6 +65,15 @@ void GraphicBufferMapper::preloadHal() {
+ }
+ 
+ GraphicBufferMapper::GraphicBufferMapper() {
++    static const int sForceMapperVersion =
++            property_get_int32("ro.hardware.gralloc.mapper_version", 0);
++    if (sForceMapperVersion == 2) {
++        mMapper = std::make_unique<const Gralloc2Mapper>();
++        if (mMapper->isLoaded()) {
++            mMapperVersion = Version::GRALLOC_2;
++            return;
++        }
++    }
+     mMapper = std::make_unique<const Gralloc5Mapper>();
+     if (mMapper->isLoaded()) {
+         mMapperVersion = Version::GRALLOC_5;
+diff --git a/services/surfaceflinger/main_surfaceflinger.cpp b/services/surfaceflinger/main_surfaceflinger.cpp
+index 6c8972f..3f17de9 100644
+--- a/services/surfaceflinger/main_surfaceflinger.cpp
++++ b/services/surfaceflinger/main_surfaceflinger.cpp
+@@ -33,6 +33,7 @@
+ #include <configstore/Utils.h>
+ #include <displayservice/DisplayService.h>
+ #include <errno.h>
++#include <malloc.h>
+ #include <hidl/LegacySupport.h>
+ #include <processgroup/sched_policy.h>
+ #include "SurfaceFlinger.h"
+@@ -80,6 +81,10 @@ static void startDisplayService() {
+ int main(int, char**) {
+     signal(SIGPIPE, SIG_IGN);
+ 
++    // Keep freed page-sized buffers for a second instead of returning them
++    // immediately on every frame (avoids repeated mmap/prctl/munmap churn).
++    mallopt(M_DECAY_TIME, 1);
++
+     hardware::configureRpcThreadpool(1 /* maxThreads */,
+             false /* callerWillJoin */);
+ 

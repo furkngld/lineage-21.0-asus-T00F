@@ -1,0 +1,478 @@
+name: Build & Auto-Release LineageOS 21.0 (Android 14) ROM ZIP (T00F / T00J)
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Release tag (e.g. v21.0-20261213). Leave empty for auto date tag.'
+        required: false
+        default: ''
+      build_type:
+        description: 'LineageOS build variant'
+        required: true
+        type: choice
+        default: 'userdebug'
+        options:
+          - userdebug
+          - user
+      with_dexpreopt:
+        description: 'Enable dexpreopt (false = ~50 min faster & smaller /system for bring-up)'
+        required: false
+        type: boolean
+        default: false
+      jobs:
+        description: 'Parallel build jobs (0 = auto nproc)'
+        required: false
+        default: '0'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: los21-release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  BUILD_ROOT: /opt/los21
+  CCACHE_DIR: /opt/ccache
+  CCACHE_BASEDIR: /opt/los21
+  CCACHE_MAXSIZE: '8G'
+  CCACHE_COMPRESS: '1'
+  CCACHE_COMPRESSLEVEL: '6'
+  CCACHE_NOHASHDIR: '1'
+  CCACHE_SLOPPINESS: 'time_macros,include_file_mtime,file_macro'
+  BUILD_USERNAME: furkngld
+  BUILD_HOSTNAME: github
+  KBUILD_BUILD_USER: furkngld
+  KBUILD_BUILD_HOST: github
+  GOGC: '50'
+  LANG: C
+
+jobs:
+  stage1:
+    name: Stage 1 — Sync, Warm ccache & Build LineageOS-UL 21.0 (T00F/T00J)
+    runs-on: ubuntu-22.04
+    timeout-minutes: 345
+    outputs:
+      need_stage2: ${{ steps.build.outputs.need_stage2 }}
+      completed: ${{ steps.build.outputs.completed }}
+
+    steps:
+      - name: Checkout T00F/T00J device/kernel/vendor/patches repository
+        uses: actions/checkout@v4
+        with:
+          path: repo
+
+      - name: Free disk space, create 6G swap & install build dependencies + ccache
+        run: |
+          set -euxo pipefail
+          sudo swapoff -a || true
+          sudo rm -f /mnt/swapfile /swapfile || true
+          sudo rm -rf \
+            /usr/share/dotnet \
+            /opt/ghc \
+            /opt/az \
+            /opt/microsoft \
+            /opt/hostedtoolcache/CodeQL \
+            /opt/hostedtoolcache/go \
+            /opt/hostedtoolcache/node \
+            /opt/hostedtoolcache/PyPy \
+            /opt/hostedtoolcache/Ruby \
+            /opt/hostedtoolcache/Java_* \
+            /opt/hostedtoolcache/boost \
+            /opt/hostedtoolcache/Python \
+            /usr/local/lib/android \
+            /usr/local/lib/node_modules \
+            /usr/local/share/boost \
+            /usr/local/share/chromium \
+            /usr/local/share/powershell \
+            /usr/local/share/phantomjs \
+            /usr/local/share/vcpkg \
+            /usr/local/graalvm \
+            /usr/local/aws-cli \
+            /usr/local/aws-sam-cli \
+            /usr/local/google-cloud-sdk \
+            /usr/lib/google-cloud-sdk \
+            /usr/lib/jvm/temurin-* \
+            /usr/lib/jvm/zulu-* \
+            /usr/share/miniconda \
+            /usr/share/swift \
+            /usr/share/rust \
+            /usr/share/sbt \
+            /usr/share/gradle* \
+            /usr/share/apache-maven* \
+            /usr/share/kotlinc \
+            /usr/local/.ghcup \
+            /usr/local/julia* \
+            /home/runner/.rustup \
+            /home/runner/.cargo || true
+          sudo docker system prune -af --volumes || true
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            bc bison build-essential ccache cpio curl flex g++-multilib gcc-multilib \
+            git git-lfs gnupg gperf imagemagick lib32ncurses5-dev \
+            lib32readline-dev lib32z1-dev libelf-dev liblz4-tool libncurses5 \
+            libncurses5-dev libsdl1.2-dev libssl-dev libxml2 libxml2-utils \
+            lzop pngcrush python3 python-is-python3 rsync schedtool \
+            squashfs-tools unzip xsltproc zip zlib1g-dev zstd
+          sudo apt-get clean
+          sudo rm -rf /var/lib/apt/lists/*
+          sudo mkdir -p "$BUILD_ROOT" "$CCACHE_DIR"
+          sudo chown -R "$(id -u):$(id -g)" "$BUILD_ROOT" "$CCACHE_DIR"
+          sudo fallocate -l 6G /opt/swapfile
+          sudo chmod 600 /opt/swapfile
+          sudo mkswap /opt/swapfile
+          sudo swapon /opt/swapfile
+          df -h
+          free -h
+
+      - name: Restore ccache from GitHub Actions cache
+        uses: actions/cache/restore@v4
+        with:
+          path: /opt/ccache
+          key: los21-t00f-ccache-${{ github.run_id }}-s1-${{ github.run_attempt }}
+          restore-keys: |
+            los21-t00f-ccache-
+
+      - name: Sync slim LineageOS-UL 21.0 (Android 14) source tree
+        run: |
+          set -euxo pipefail
+          mkdir -p "$HOME/bin"
+          curl -fsSL https://storage.googleapis.com/git-repo-downloads/repo -o "$HOME/bin/repo"
+          chmod +x "$HOME/bin/repo"
+          export PATH="$HOME/bin:$PATH"
+          git config --global user.name "furkngld"
+          git config --global user.email "furkngld@users.noreply.github.com"
+          git config --global color.ui false
+          git lfs install --skip-repo
+
+          cd "$BUILD_ROOT"
+          repo init \
+            -u https://github.com/LineageOS-UL/android.git \
+            -b lineage-21.0 \
+            --depth=1 \
+            --git-lfs=false \
+            -g default,-mips,-darwin,-notdefault,-qcom
+
+          mkdir -p .repo/local_manifests
+          cp "$GITHUB_WORKSPACE/repo/manifests/slim.xml" .repo/local_manifests/slim.xml
+
+          repo sync -c --no-clone-bundle --no-tags --optimized-fetch --prune --force-sync -j12
+
+          # Fetch real x86 WebView binary via Git LFS (single ~120 MB APK)
+          if [ -d external/chromium-webview/prebuilt/x86 ]; then
+            git -C external/chromium-webview/prebuilt/x86 lfs pull
+            ls -lh external/chromium-webview/prebuilt/x86/webview.apk
+          fi
+
+          # Reclaim ~18 GB immediately before building
+          rm -rf .repo
+          df -h
+
+      - name: Overlay ASUS Zenfone 5 (T00F/T00J) trees & apply 17 Android 14 patches
+        run: |
+          set -euxo pipefail
+          REPO_SRC="$GITHUB_WORKSPACE/repo"
+          mkdir -p "$BUILD_ROOT/device/asus" "$BUILD_ROOT/kernel/asus" "$BUILD_ROOT/vendor/asus" "$BUILD_ROOT/vendor/intel"
+          rsync -a --delete "$REPO_SRC/device/asus/T00F/" "$BUILD_ROOT/device/asus/T00F/"
+          rsync -a --delete "$REPO_SRC/kernel/asus/T00F/" "$BUILD_ROOT/kernel/asus/T00F/"
+          rsync -a --delete "$REPO_SRC/vendor/asus/T00F/" "$BUILD_ROOT/vendor/asus/T00F/"
+          if [ -d "$REPO_SRC/vendor/intel/houdini" ]; then
+            rsync -a --delete "$REPO_SRC/vendor/intel/houdini/" "$BUILD_ROOT/vendor/intel/houdini/"
+          fi
+          chmod +x "$REPO_SRC/scripts/apply-patches.sh"
+          "$REPO_SRC/scripts/apply-patches.sh" "$BUILD_ROOT"
+
+      - name: Build LineageOS-UL 21.0 ROM ZIP (Stage 1, soft limit 265m)
+        id: build
+        run: |
+          set -uo pipefail
+          cd "$BUILD_ROOT"
+          BUILD_TYPE="${{ inputs.build_type || 'userdebug' }}"
+          WITH_DEXPREOPT_VAL="${{ inputs.with_dexpreopt || 'false' }}"
+          JOBS="${{ inputs.jobs || '0' }}"
+          if [ "$JOBS" = "0" ] || [ -z "$JOBS" ]; then
+            JOBS="$(nproc)"
+          fi
+
+          export USE_CCACHE=1
+          export CCACHE_EXEC="$(which ccache)"
+          ccache -M "$CCACHE_MAXSIZE"
+          ccache -z || true
+          ccache -s || true
+
+          set +eu
+          source build/envsetup.sh
+          lunch "lineage_T00F-${BUILD_TYPE}"
+          LUNCH_RC=$?
+          set -u
+          if [ "$LUNCH_RC" -ne 0 ]; then
+            echo "ERROR: lunch failed with exit code $LUNCH_RC" >&2
+            exit "$LUNCH_RC"
+          fi
+
+          export WITH_DEXPREOPT="$WITH_DEXPREOPT_VAL"
+          export _JAVA_OPTIONS="-Xmx6g"
+
+          set +e
+          timeout --signal=INT --kill-after=5m 265m mka bacon -j"${JOBS}"
+          RC=$?
+          set -e
+
+          echo "=== ccache stats after Stage 1 (exit code: $RC) ==="
+          ccache -s || true
+          df -h
+
+          if [ "$RC" -eq 0 ]; then
+            echo "completed=true" >> "$GITHUB_OUTPUT"
+            echo "need_stage2=false" >> "$GITHUB_OUTPUT"
+            ls -lh out/target/product/T00F/lineage-*.zip out/target/product/T00F/boot.img
+          elif [ "$RC" -eq 124 ] || [ "$RC" -eq 130 ] || [ "$RC" -eq 137 ] || [ "$RC" -eq 143 ]; then
+            echo "Stage 1 reached soft time limit cleanly; saving warm ccache and handing off to Stage 2."
+            echo "completed=false" >> "$GITHUB_OUTPUT"
+            echo "need_stage2=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ERROR: mka bacon failed with build error exit code $RC" >&2
+            echo "completed=false" >> "$GITHUB_OUTPUT"
+            echo "need_stage2=false" >> "$GITHUB_OUTPUT"
+            exit "$RC"
+          fi
+
+      - name: Save warmed ccache to GitHub Actions cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: /opt/ccache
+          key: los21-t00f-ccache-${{ github.run_id }}-s1-${{ github.run_attempt }}
+
+      - name: Publish GitHub Release (if completed in Stage 1)
+        if: steps.build.outputs.completed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euxo pipefail
+          OUT_DIR="$BUILD_ROOT/out/target/product/T00F"
+          ROM_ZIP="$(ls -1t "$OUT_DIR"/lineage-21.0-*-UNOFFICIAL-T00F.zip | head -n 1)"
+          BOOT_IMG="$OUT_DIR/boot.img"
+          TAG="${{ inputs.release_tag }}"
+          if [ -z "$TAG" ]; then
+            if [[ "${{ github.ref }}" == refs/tags/* ]]; then
+              TAG="${GITHUB_REF#refs/tags/}"
+            else
+              TAG="v21.0-$(date -u +%Y%m%d-%H%M)"
+            fi
+          fi
+          SHA_FILE="${ROM_ZIP}.sha256sum"
+          (cd "$OUT_DIR" && sha256sum "$(basename "$ROM_ZIP")" > "$(basename "$SHA_FILE")")
+          ROM_NAME="$(basename "$ROM_ZIP")"
+          ROM_SIZE="$(du -h "$ROM_ZIP" | awk '{print $1}')"
+          SHA_VAL="$(cat "$SHA_FILE")"
+          BUILD_TYPE_VAL="${{ inputs.build_type || 'userdebug' }}"
+          DEX_VAL="${{ inputs.with_dexpreopt || 'false' }}"
+          NOTES_FILE="$RUNNER_TEMP/release-notes.md"
+          cat > "$NOTES_FILE" <<EOF
+          ## LineageOS 21.0 (Android 14 / LineageOS-UL) — ASUS Zenfone 5 (T00F / T00J)
+
+          - **Unified Device Support:** ASUS Zenfone 5 T00F (\`A500CG\`) & T00J (\`A501CG\`)
+          - **Build Variant:** \`${BUILD_TYPE_VAL}\` (DEXPREOPT: \`${DEX_VAL}\`)
+          - **RenderEngine:** Restored \`GLESRenderEngine\` (\`LineageOS-UL\`) with PowerVR SGX544MP2 cached FBOs
+          - **Kernel:** Linux 3.10.107 (GCC 4.9 x86) with Synaptics deep-sleep touch fix, S5 shutdown fix, DT2W
+          - **Commit:** \`${GITHUB_SHA}\`
+          - **ROM Package:** \`${ROM_NAME}\` (${ROM_SIZE})
+
+          ### SHA-256
+          \`\`\`
+          ${SHA_VAL}
+          \`\`\`
+          EOF
+          ASSETS=("$ROM_ZIP" "$SHA_FILE")
+          [ -f "$BOOT_IMG" ] && ASSETS+=("$BOOT_IMG")
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${ASSETS[@]}" --clobber
+          else
+            gh release create "$TAG" "${ASSETS[@]}" \
+              --title "LineageOS 21.0 (Android 14) ASUS Zenfone 5 T00F/T00J (${TAG})" \
+              --notes-file "$NOTES_FILE"
+          fi
+
+  stage2:
+    name: Stage 2 — Finish LineageOS-UL 21.0 Build with Warm ccache & Release
+    needs: stage1
+    if: needs.stage1.outputs.need_stage2 == 'true'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 350
+
+    steps:
+      - name: Checkout T00F/T00J device/kernel/vendor/patches repository
+        uses: actions/checkout@v4
+        with:
+          path: repo
+
+      - name: Free disk space, create 6G swap & install build dependencies + ccache
+        run: |
+          set -euxo pipefail
+          sudo swapoff -a || true
+          sudo rm -f /mnt/swapfile /swapfile || true
+          sudo rm -rf \
+            /usr/share/dotnet /opt/ghc /opt/az /opt/microsoft \
+            /opt/hostedtoolcache/CodeQL /opt/hostedtoolcache/go /opt/hostedtoolcache/node \
+            /opt/hostedtoolcache/PyPy /opt/hostedtoolcache/Ruby /opt/hostedtoolcache/Java_* \
+            /opt/hostedtoolcache/boost /opt/hostedtoolcache/Python \
+            /usr/local/lib/android /usr/local/lib/node_modules /usr/local/share/boost \
+            /usr/local/share/chromium /usr/local/share/powershell /usr/local/share/phantomjs \
+            /usr/local/share/vcpkg /usr/local/graalvm /usr/local/aws-cli /usr/local/aws-sam-cli \
+            /usr/local/google-cloud-sdk /usr/lib/google-cloud-sdk /usr/lib/jvm/temurin-* \
+            /usr/lib/jvm/zulu-* /usr/share/miniconda /usr/share/swift /usr/share/rust \
+            /usr/share/sbt /usr/share/gradle* /usr/share/apache-maven* /usr/share/kotlinc \
+            /usr/local/.ghcup /usr/local/julia* /home/runner/.rustup /home/runner/.cargo || true
+          sudo docker system prune -af --volumes || true
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            bc bison build-essential ccache cpio curl flex g++-multilib gcc-multilib \
+            git git-lfs gnupg gperf imagemagick lib32ncurses5-dev \
+            lib32readline-dev lib32z1-dev libelf-dev liblz4-tool libncurses5 \
+            libncurses5-dev libsdl1.2-dev libssl-dev libxml2 libxml2-utils \
+            lzop pngcrush python3 python-is-python3 rsync schedtool \
+            squashfs-tools unzip xsltproc zip zlib1g-dev zstd
+          sudo apt-get clean
+          sudo rm -rf /var/lib/apt/lists/*
+          sudo mkdir -p "$BUILD_ROOT" "$CCACHE_DIR"
+          sudo chown -R "$(id -u):$(id -g)" "$BUILD_ROOT" "$CCACHE_DIR"
+          sudo fallocate -l 6G /opt/swapfile
+          sudo chmod 600 /opt/swapfile
+          sudo mkswap /opt/swapfile
+          sudo swapon /opt/swapfile
+
+      - name: Restore warm ccache from Stage 1
+        uses: actions/cache/restore@v4
+        with:
+          path: /opt/ccache
+          key: los21-t00f-ccache-${{ github.run_id }}-s1-${{ github.run_attempt }}
+          restore-keys: |
+            los21-t00f-ccache-
+
+      - name: Sync slim LineageOS-UL 21.0 source tree & apply patches
+        run: |
+          set -euxo pipefail
+          mkdir -p "$HOME/bin"
+          curl -fsSL https://storage.googleapis.com/git-repo-downloads/repo -o "$HOME/bin/repo"
+          chmod +x "$HOME/bin/repo"
+          export PATH="$HOME/bin:$PATH"
+          git config --global user.name "furkngld"
+          git config --global user.email "furkngld@users.noreply.github.com"
+          git config --global color.ui false
+          git lfs install --skip-repo
+
+          cd "$BUILD_ROOT"
+          repo init \
+            -u https://github.com/LineageOS-UL/android.git \
+            -b lineage-21.0 \
+            --depth=1 \
+            --git-lfs=false \
+            -g default,-mips,-darwin,-notdefault,-qcom
+          mkdir -p .repo/local_manifests
+          cp "$GITHUB_WORKSPACE/repo/manifests/slim.xml" .repo/local_manifests/slim.xml
+          repo sync -c --no-clone-bundle --no-tags --optimized-fetch --prune --force-sync -j12
+          if [ -d external/chromium-webview/prebuilt/x86 ]; then
+            git -C external/chromium-webview/prebuilt/x86 lfs pull
+          fi
+          rm -rf .repo
+
+          REPO_SRC="$GITHUB_WORKSPACE/repo"
+          mkdir -p "$BUILD_ROOT/device/asus" "$BUILD_ROOT/kernel/asus" "$BUILD_ROOT/vendor/asus" "$BUILD_ROOT/vendor/intel"
+          rsync -a --delete "$REPO_SRC/device/asus/T00F/" "$BUILD_ROOT/device/asus/T00F/"
+          rsync -a --delete "$REPO_SRC/kernel/asus/T00F/" "$BUILD_ROOT/kernel/asus/T00F/"
+          rsync -a --delete "$REPO_SRC/vendor/asus/T00F/" "$BUILD_ROOT/vendor/asus/T00F/"
+          if [ -d "$REPO_SRC/vendor/intel/houdini" ]; then
+            rsync -a --delete "$REPO_SRC/vendor/intel/houdini/" "$BUILD_ROOT/vendor/intel/houdini/"
+          fi
+          chmod +x "$REPO_SRC/scripts/apply-patches.sh"
+          "$REPO_SRC/scripts/apply-patches.sh" "$BUILD_ROOT"
+
+      - name: Finish LineageOS-UL 21.0 ROM ZIP with warm ccache
+        run: |
+          set -euxo pipefail
+          cd "$BUILD_ROOT"
+          BUILD_TYPE="${{ inputs.build_type || 'userdebug' }}"
+          WITH_DEXPREOPT_VAL="${{ inputs.with_dexpreopt || 'false' }}"
+          JOBS="${{ inputs.jobs || '0' }}"
+          if [ "$JOBS" = "0" ] || [ -z "$JOBS" ]; then
+            JOBS="$(nproc)"
+          fi
+
+          export USE_CCACHE=1
+          export CCACHE_EXEC="$(which ccache)"
+          ccache -M "$CCACHE_MAXSIZE"
+          ccache -s || true
+
+          set +eu
+          source build/envsetup.sh
+          lunch "lineage_T00F-${BUILD_TYPE}"
+          LUNCH_RC=$?
+          set -eu
+          [ "$LUNCH_RC" -eq 0 ]
+
+          export WITH_DEXPREOPT="$WITH_DEXPREOPT_VAL"
+          export _JAVA_OPTIONS="-Xmx6g"
+          mka bacon -j"${JOBS}"
+          ccache -s || true
+          ls -lh out/target/product/T00F/lineage-*.zip out/target/product/T00F/boot.img
+
+      - name: Save final ccache to GitHub Actions cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: /opt/ccache
+          key: los21-t00f-ccache-${{ github.run_id }}-s2-${{ github.run_attempt }}
+
+      - name: Publish GitHub Release with ROM ZIP
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euxo pipefail
+          OUT_DIR="$BUILD_ROOT/out/target/product/T00F"
+          ROM_ZIP="$(ls -1t "$OUT_DIR"/lineage-21.0-*-UNOFFICIAL-T00F.zip | head -n 1)"
+          BOOT_IMG="$OUT_DIR/boot.img"
+          TAG="${{ inputs.release_tag }}"
+          if [ -z "$TAG" ]; then
+            if [[ "${{ github.ref }}" == refs/tags/* ]]; then
+              TAG="${GITHUB_REF#refs/tags/}"
+            else
+              TAG="v21.0-$(date -u +%Y%m%d-%H%M)"
+            fi
+          fi
+          SHA_FILE="${ROM_ZIP}.sha256sum"
+          (cd "$OUT_DIR" && sha256sum "$(basename "$ROM_ZIP")" > "$(basename "$SHA_FILE")")
+          ROM_NAME="$(basename "$ROM_ZIP")"
+          ROM_SIZE="$(du -h "$ROM_ZIP" | awk '{print $1}')"
+          SHA_VAL="$(cat "$SHA_FILE")"
+          BUILD_TYPE_VAL="${{ inputs.build_type || 'userdebug' }}"
+          DEX_VAL="${{ inputs.with_dexpreopt || 'false' }}"
+          NOTES_FILE="$RUNNER_TEMP/release-notes.md"
+          cat > "$NOTES_FILE" <<EOF
+          ## LineageOS 21.0 (Android 14 / LineageOS-UL) — ASUS Zenfone 5 (T00F / T00J)
+
+          - **Unified Device Support:** ASUS Zenfone 5 T00F (\`A500CG\`) & T00J (\`A501CG\`)
+          - **Build Variant:** \`${BUILD_TYPE_VAL}\` (DEXPREOPT: \`${DEX_VAL}\`)
+          - **RenderEngine:** Restored \`GLESRenderEngine\` (\`LineageOS-UL\`) with PowerVR SGX544MP2 cached FBOs
+          - **Kernel:** Linux 3.10.107 (GCC 4.9 x86) with Synaptics deep-sleep touch fix, S5 shutdown fix, DT2W
+          - **Commit:** \`${GITHUB_SHA}\`
+          - **ROM Package:** \`${ROM_NAME}\` (${ROM_SIZE})
+
+          ### SHA-256
+          \`\`\`
+          ${SHA_VAL}
+          \`\`\`
+          EOF
+          ASSETS=("$ROM_ZIP" "$SHA_FILE")
+          [ -f "$BOOT_IMG" ] && ASSETS+=("$BOOT_IMG")
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${ASSETS[@]}" --clobber
+          else
+            gh release create "$TAG" "${ASSETS[@]}" \
+              --title "LineageOS 21.0 (Android 14) ASUS Zenfone 5 T00F/T00J (${TAG})" \
+              --notes-file "$NOTES_FILE"
+          fi
