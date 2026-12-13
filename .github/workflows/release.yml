@@ -224,7 +224,7 @@ jobs:
           export _JAVA_OPTIONS="-Xmx6g"
 
           set +e
-          timeout --signal=INT --kill-after=5m 265m mka bacon -j"${JOBS}"
+          timeout --signal=INT --kill-after=5m 265m build/soong/soong_ui.bash --make-mode -j"${JOBS}" bacon
           RC=$?
           set -e
 
@@ -436,7 +436,7 @@ jobs:
 
           export WITH_DEXPREOPT="$WITH_DEXPREOPT_VAL"
           export _JAVA_OPTIONS="-Xmx6g"
-          mka bacon -j"${JOBS}"
+          build/soong/soong_ui.bash --make-mode -j"${JOBS}" bacon
           ccache -s || true
           ls -lh out/target/product/T00F/lineage-*.zip out/target/product/T00F/boot.img
 
