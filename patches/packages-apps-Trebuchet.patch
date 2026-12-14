@@ -1,0 +1,23 @@
+diff --git a/quickstep/src/com/android/quickstep/SystemUiProxy.java b/quickstep/src/com/android/quickstep/SystemUiProxy.java
+index b5454cb..8b4007b 100644
+--- a/quickstep/src/com/android/quickstep/SystemUiProxy.java
++++ b/quickstep/src/com/android/quickstep/SystemUiProxy.java
+@@ -210,15 +210,10 @@ public class SystemUiProxy implements ISystemUiProxy, NavHandle {
+         }
+     }
+ 
+-    @Override
++    // LineageOS-UL frameworks/base (AOSP android-14.0.0_r67) ISystemUiProxy has no
++    // onKeyEvent (LineageOS adds it as transaction 60). Keep this Trebuchet-internal
++    // entry point, used by OverviewCommandHelper/TaskbarNavButtonController, as a no-op.
+     public void onKeyEvent(int keycode) {
+-        if (mSystemUiProxy != null) {
+-            try {
+-                mSystemUiProxy.onKeyEvent(keycode);
+-            } catch (RemoteException e) {
+-                Log.w(TAG, "Failed call onKeyEvent", e);
+-            }
+-        }
+     }
+ 
+     @Override
