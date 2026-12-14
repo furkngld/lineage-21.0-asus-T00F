@@ -93,8 +93,8 @@ PRODUCT_PROPERTY_OVERRIDES += \
     bt.hfp.WideBandSpeechEnabled=true
 
 # Bluetooth HAL
+# libbt-vendor has no module on Android 14; installed via T00F-vendor-blobs.mk PRODUCT_COPY_FILES
 PRODUCT_PACKAGES += \
-    libbt-vendor \
     android.hardware.bluetooth@1.0-impl
 
 # Camera
@@ -125,8 +125,8 @@ PRODUCT_PACKAGES += \
 # Dalvik: native bridge is disabled on the 18.1 port (x86-only).
 
 # Display
+# pvr_drv_video has no module on Android 14; installed via T00F-vendor-blobs.mk PRODUCT_COPY_FILES
 PRODUCT_PACKAGES += \
-    pvr_drv_video \
     libgbf
 
 PRODUCT_COPY_FILES += \
@@ -134,10 +134,11 @@ PRODUCT_COPY_FILES += \
 
 # Display HALs.  18.1: mapper needs 2.1 (matrix minimum), the composer and
 # allocator run as binderized services wrapping the legacy gralloc0/hwc blobs.
+# composer@2.1-impl module no longer exists on Android 14; legacy
+# hwcomposer.clovertrail.so is installed via T00F-vendor-blobs.mk copy-files.
 PRODUCT_PACKAGES += \
     android.hardware.graphics.allocator@2.0-impl \
     android.hardware.graphics.allocator@2.0-service \
-    android.hardware.graphics.composer@2.1-impl \
     android.hardware.graphics.composer@2.1-service \
     android.hardware.graphics.mapper@2.0-impl-2.1 \
     android.hardware.memtrack@1.0-impl
@@ -241,40 +242,12 @@ PRODUCT_COPY_FILES += \
     frameworks/av/media/libstagefright/data/media_codecs_google_audio.xml:system/etc/media_codecs_google_audio.xml \
     frameworks/av/media/libstagefright/data/media_codecs_google_video_le.xml:system/etc/media_codecs_google_video_le.xml
 
-# Media: SDK and OMX IL components
-PRODUCT_PACKAGES += \
-    msvdx_bin \
-    topaz_bin
-
-# Media: libva
-PRODUCT_PACKAGES += \
-    libva \
-    libva-android \
-    libva-tpi \
-    vainfo
-
-# Media: libstagefrighthw
-PRODUCT_PACKAGES += \
-    libstagefrighthw
-
-# libmix
-PRODUCT_PACKAGES += \
-    libmixvbp_mpeg4 \
-    libmixvbp_h264 \
-    libmixvbp_h264secure \
-    libmixvbp_vc1 \
-    libva_videodecoder \
-    libva_videoencoder
-
-PRODUCT_PACKAGES += \
-    libwrs_omxil_common \
-    libwrs_omxil_core_pvwrapped \
-    libOMXVideoDecoderH263 \
-    libOMXVideoDecoderMPEG4 \
-    libOMXVideoEncoderAVC \
-    libOMXVideoDecoderWMV \
-    libOMXVideoEncoderH263 \
-    libOMXVideoEncoderMPEG4
+# Media proprietary libs/binaries (msvdx_bin, topaz_bin, libva*, libstagefrighthw,
+# libmixvbp_*, libva_videodecoder/videoencoder, libwrs_omxil_*, libOMXVideo*):
+# no Soong/Make modules exist for these blobs on Android 14, and listing them in
+# PRODUCT_PACKAGES is a fatal "non-existent modules" error in main.mk. The files
+# are still installed via PRODUCT_COPY_FILES in T00F-vendor-blobs.mk. (vainfo had
+# no blob in the repo at all and was dropped.)
 
 # PowerHAL (binderized @1.0-service prevents passthrough ~Power() delete(mModule) crash in system_server)
 PRODUCT_PACKAGES += \
@@ -349,9 +322,7 @@ PRODUCT_COPY_FILES += \
     device/asus/T00F/configs/sensor_hal_config_general_scale-pr1.xml:system/etc/sensor_hal_config_general_scale-pr1.xml \
     device/asus/T00F/configs/sensor_hal_config_scale-pr1.xml:system/etc/sensor_hal_config_scale-pr1.xml 
 
-# pvr
-PRODUCT_PACKAGES += \
-    libpvr2d
+# pvr: libpvr2d has no module on Android 14; installed via T00F-vendor-blobs.mk PRODUCT_COPY_FILES
 
 # libdrm
 PRODUCT_PACKAGES += \
