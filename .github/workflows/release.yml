@@ -122,7 +122,7 @@ jobs:
           sudo rm -rf /var/lib/apt/lists/*
           sudo mkdir -p "$BUILD_ROOT" "$CCACHE_DIR"
           sudo chown -R "$(id -u):$(id -g)" "$BUILD_ROOT" "$CCACHE_DIR"
-          sudo fallocate -l 4G /opt/swapfile
+          sudo fallocate -l 10G /opt/swapfile
           sudo chmod 600 /opt/swapfile
           sudo mkswap /opt/swapfile
           sudo swapon /opt/swapfile
@@ -207,6 +207,8 @@ jobs:
           JOBS="${{ inputs.jobs || '0' }}"
           if [ "$JOBS" = "0" ] || [ -z "$JOBS" ]; then
             JOBS="$(nproc)"
+            # Cap auto jobs at 3: -j4 + Xmx6g JVMs OOM-killed the runner (run 49157328078)
+            if [ "$JOBS" -gt 3 ]; then JOBS=3; fi
           fi
 
           export USE_CCACHE=1
@@ -228,7 +230,7 @@ jobs:
           fi
 
           export WITH_DEXPREOPT="$WITH_DEXPREOPT_VAL"
-          export _JAVA_OPTIONS="-Xmx6g"
+          export _JAVA_OPTIONS="-Xmx3g"
 
           set +e
           timeout --signal=INT --kill-after=5m 265m build/soong/soong_ui.bash --make-mode -j"${JOBS}" bacon
@@ -361,7 +363,7 @@ jobs:
           sudo rm -rf /var/lib/apt/lists/*
           sudo mkdir -p "$BUILD_ROOT" "$CCACHE_DIR"
           sudo chown -R "$(id -u):$(id -g)" "$BUILD_ROOT" "$CCACHE_DIR"
-          sudo fallocate -l 4G /opt/swapfile
+          sudo fallocate -l 10G /opt/swapfile
           sudo chmod 600 /opt/swapfile
           sudo mkswap /opt/swapfile
           sudo swapon /opt/swapfile
@@ -432,6 +434,8 @@ jobs:
           JOBS="${{ inputs.jobs || '0' }}"
           if [ "$JOBS" = "0" ] || [ -z "$JOBS" ]; then
             JOBS="$(nproc)"
+            # Cap auto jobs at 3: -j4 + Xmx6g JVMs OOM-killed the runner (run 49157328078)
+            if [ "$JOBS" -gt 3 ]; then JOBS=3; fi
           fi
 
           export USE_CCACHE=1
@@ -448,7 +452,7 @@ jobs:
           [ "$LUNCH_RC" -eq 0 ]
 
           export WITH_DEXPREOPT="$WITH_DEXPREOPT_VAL"
-          export _JAVA_OPTIONS="-Xmx6g"
+          export _JAVA_OPTIONS="-Xmx3g"
           set +e
           build/soong/soong_ui.bash --make-mode -j"${JOBS}" bacon
           RC=$?
