@@ -25,6 +25,7 @@ declare -A PATCH_MAP=(
     ["hardware/broadcom/wlan"]="hardware-broadcom-wlan.patch"
     ["hardware/interfaces"]="hardware-interfaces.patch"
     ["hardware/ril"]="hardware-ril.patch"
+    ["lineage-sdk"]="lineage-sdk.patch"
     ["packages/apps/FMRadio"]="packages-apps-FMRadio.patch"
     ["system/core"]="system-core.patch"
 )
