@@ -214,3 +214,207 @@ index 6395179..3638ec8 100644
          }
      }
  
+diff --git a/core/java/android/app/admin/DeviceAdminInfo.java b/core/java/android/app/admin/DeviceAdminInfo.java
+index 986205a..383ed91 100644
+--- a/core/java/android/app/admin/DeviceAdminInfo.java
++++ b/core/java/android/app/admin/DeviceAdminInfo.java
+@@ -397,6 +397,8 @@ public final class DeviceAdminInfo implements Parcelable {
+         } catch (NameNotFoundException e) {
+             throw new XmlPullParserException(
+                     "Unable to create context for: " + mActivityInfo.packageName);
++        } catch (OutOfMemoryError e) {
++            throw new XmlPullParserException("Out of memory when parsing", null, e);
+         } finally {
+             if (parser != null) parser.close();
+         }
+@@ -459,12 +461,27 @@ public final class DeviceAdminInfo implements Parcelable {
+      */
+     public CharSequence loadDescription(PackageManager pm) throws NotFoundException {
+         if (mActivityInfo.descriptionRes != 0) {
+-            return pm.getText(mActivityInfo.packageName,
++            try {
++                return pm.getText(mActivityInfo.packageName,
+                     mActivityInfo.descriptionRes, mActivityInfo.applicationInfo);
++            } catch (OutOfMemoryError e) {
++                throw new NotFoundException();
++            }
+         }
+         throw new NotFoundException();
+     }
+ 
++    /**
++     * @hide
++     * Load user-visible description associated with this device admin. The description is trimmed
++     * to 1024 characters by leveraging {@link ComponentInfo#loadDescription(PackageManager)}.
++     *
++     * @param pm Supply a PackageManager used to load the device admin's resources.
++     */
++    public CharSequence loadDescriptionSafe(@NonNull PackageManager pm) throws NotFoundException {
++        return mActivityInfo.loadDescription(pm);
++    }
++
+     /**
+      * Load the user-displayed icon for this device admin.
+      *
+diff --git a/core/java/android/content/pm/ComponentInfo.java b/core/java/android/content/pm/ComponentInfo.java
+index ff48ffa..3d4aa01 100644
+--- a/core/java/android/content/pm/ComponentInfo.java
++++ b/core/java/android/content/pm/ComponentInfo.java
+@@ -16,6 +16,7 @@
+ 
+ package android.content.pm;
+ 
++import android.annotation.NonNull;
+ import android.annotation.SuppressLint;
+ import android.app.Activity;
+ import android.app.Service;
+@@ -24,11 +25,15 @@ import android.content.BroadcastReceiver;
+ import android.content.ComponentName;
+ import android.content.ContentResolver;
+ import android.content.Context;
++import android.content.res.Resources.NotFoundException;
+ import android.graphics.drawable.Drawable;
+ import android.os.Build;
+ import android.os.Parcel;
++import android.text.TextUtils;
+ import android.util.Printer;
+ 
++import java.util.Objects;
++
+ /**
+  * Base class containing information common to all application components
+  * ({@link ActivityInfo}, {@link ServiceInfo}).  This class is not intended
+@@ -105,6 +110,9 @@ public class ComponentInfo extends PackageItemInfo {
+      */
+     public boolean directBootAware = false;
+ 
++    /** @hide */
++    public static final int MAX_SAFE_DESCRIPTION_LENGTH = 1024;
++
+     public ComponentInfo() {
+     }
+ 
+@@ -145,6 +153,21 @@ public class ComponentInfo extends PackageItemInfo {
+         return name;
+     }
+ 
++    /** @hide */
++    public CharSequence loadDescription(@NonNull PackageManager pm) {
++        Objects.requireNonNull(pm);
++        if (descriptionRes != 0) {
++            try {
++                return TextUtils.trimToSize(
++                        pm.getText(packageName, descriptionRes, applicationInfo),
++                        MAX_SAFE_DESCRIPTION_LENGTH);
++            } catch (OutOfMemoryError e) {
++                throw new NotFoundException();
++            }
++        }
++        throw new NotFoundException();
++    }
++
+     /**
+      * Return whether this component and its enclosing application are enabled.
+      */
+diff --git a/core/java/android/hardware/biometrics/BiometricPrompt.java b/core/java/android/hardware/biometrics/BiometricPrompt.java
+index 0208fed..1f0d67c 100644
+--- a/core/java/android/hardware/biometrics/BiometricPrompt.java
++++ b/core/java/android/hardware/biometrics/BiometricPrompt.java
+@@ -591,6 +591,20 @@ public class BiometricPrompt implements BiometricAuthenticator, BiometricConstan
+             return this;
+         }
+ 
++        /**
++         * Set the class name of ConfirmDeviceCredentialActivity.
++         *
++         * @return This builder.
++         * @hide
++         */
++        @NonNull
++        @RequiresPermission(anyOf = {TEST_BIOMETRIC, USE_BIOMETRIC_INTERNAL})
++        public Builder setClassNameIfItIsConfirmDeviceCredentialActivity() {
++            mPromptInfo.setClassNameIfItIsConfirmDeviceCredentialActivity(
++                    mContext.getClass().getName());
++            return this;
++        }
++
+         /**
+          * Creates a {@link BiometricPrompt}.
+          *
+diff --git a/core/java/android/hardware/biometrics/PromptInfo.java b/core/java/android/hardware/biometrics/PromptInfo.java
+index 8bb9585..d656615 100644
+--- a/core/java/android/hardware/biometrics/PromptInfo.java
++++ b/core/java/android/hardware/biometrics/PromptInfo.java
+@@ -56,6 +56,7 @@ public class PromptInfo implements Parcelable {
+     private boolean mIsForLegacyFingerprintManager = false;
+     private boolean mShowEmergencyCallButton = false;
+     private boolean mUseParentProfileForDeviceCredential = false;
++    private String mClassNameIfItIsConfirmDeviceCredentialActivity = null;
+ 
+     public PromptInfo() {
+ 
+@@ -87,6 +88,7 @@ public class PromptInfo implements Parcelable {
+         mIsForLegacyFingerprintManager = in.readBoolean();
+         mShowEmergencyCallButton = in.readBoolean();
+         mUseParentProfileForDeviceCredential = in.readBoolean();
++        mClassNameIfItIsConfirmDeviceCredentialActivity = in.readString();
+     }
+ 
+     public static final Creator<PromptInfo> CREATOR = new Creator<PromptInfo>() {
+@@ -132,6 +134,7 @@ public class PromptInfo implements Parcelable {
+         dest.writeBoolean(mIsForLegacyFingerprintManager);
+         dest.writeBoolean(mShowEmergencyCallButton);
+         dest.writeBoolean(mUseParentProfileForDeviceCredential);
++        dest.writeString(mClassNameIfItIsConfirmDeviceCredentialActivity);
+     }
+ 
+     // LINT.IfChange
+@@ -148,6 +151,8 @@ public class PromptInfo implements Parcelable {
+             return true;
+         } else if (mIgnoreEnrollmentState) {
+             return true;
++        } else if (mClassNameIfItIsConfirmDeviceCredentialActivity != null) {
++            return true;
+         }
+         return false;
+     }
+@@ -296,6 +301,13 @@ public class PromptInfo implements Parcelable {
+         mUseParentProfileForDeviceCredential = useParentProfileForDeviceCredential;
+     }
+ 
++    /**
++     * Set the class name of ConfirmDeviceCredentialActivity.
++     */
++    void setClassNameIfItIsConfirmDeviceCredentialActivity(String className) {
++        mClassNameIfItIsConfirmDeviceCredentialActivity = className;
++    }
++
+     // Getters
+     @DrawableRes
+     public int getLogoRes() {
+@@ -409,4 +421,12 @@ public class PromptInfo implements Parcelable {
+                     "Exclusively one of logo resource or logo bitmap can be set");
+         }
+     }
++
++    /**
++     * Get the class name of ConfirmDeviceCredentialActivity. Returns null if the direct caller is
++     * not ConfirmDeviceCredentialActivity.
++     */
++    public String getClassNameIfItIsConfirmDeviceCredentialActivity() {
++        return mClassNameIfItIsConfirmDeviceCredentialActivity;
++    }
+ }
+diff --git a/core/res/res/values/config.xml b/core/res/res/values/config.xml
+index 0a4fc65..aed3b82 100644
+--- a/core/res/res/values/config.xml
++++ b/core/res/res/values/config.xml
+@@ -6986,4 +6986,8 @@
+ 
+     <!-- The key containing the branching boolean for legacy Search. -->
+     <string name="config_defaultContextualSearchLegacyEnabled" translatable="false" />
++
++    <!-- List of protected packages that require biometric authentication for modification
++         (Disable, force-stop or uninstalling updates). -->
++    <string-array name="config_biometric_protected_package_names" translatable="false" />
+ </resources>
