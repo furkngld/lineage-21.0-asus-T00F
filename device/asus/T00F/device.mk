@@ -62,13 +62,14 @@ PRODUCT_DEFAULT_PROPERTY_OVERRIDES += \
     sys.usb.ffs.aio_compat=1
 
 # Audio
+# audio.a2dp.default dropped: on Android 14 it has no //apex_available:platform
+# (fatal in platform_availability_check.mk); provided by com.android.btservice APEX.
 PRODUCT_PACKAGES += \
     android.hardware.audio@2.0-impl \
     android.hardware.audio.effect@2.0-impl \
     libshim_audio \
     libtinycompress \
     libtinyalsa \
-    audio.a2dp.default \
     audio.r_submix.default \
     audio.usb.default \
     FMRadio
