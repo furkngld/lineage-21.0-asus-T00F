@@ -13,4 +13,4 @@ Unified device tree, Linux `3.10.107` kernel, proprietary vendor blobs, rebased 
 - **2-Stage Warm-`ccache` Pipeline (`.github/workflows/release.yml`):** Uses a fixed workspace path (`/opt/los21`) with compressed 8 GB `ccache` stored via `actions/cache@v4`. If a cold build approaches GitHub Actions' 6-hour single-job limit, Stage 1 cleanly saves the warmed `ccache` at 265 minutes and hands off automatically to Stage 2, while subsequent incremental rebuilds complete in ~45–90 minutes.
 
 ## Patches (`patches/`)
-17 rebased and verified patches applied cleanly on top of `LineageOS-UL/android` (`lineage-21.0`) via `scripts/apply-patches.sh`.
+18 rebased and verified patches applied cleanly on top of `LineageOS-UL/android` (`lineage-21.0`) via `scripts/apply-patches.sh`. Includes a `lineage-sdk` fix for `IUserSwitchObserver.onBeforeUserSwitching(int)` matching LineageOS-UL's `frameworks/base` (AOSP `android-14.0.0_r67`), whose 1-arg `oneway` signature broke the stock 2-arg `UserContentObserver` stub.
