@@ -27,6 +27,7 @@ declare -A PATCH_MAP=(
     ["hardware/ril"]="hardware-ril.patch"
     ["lineage-sdk"]="lineage-sdk.patch"
     ["packages/apps/FMRadio"]="packages-apps-FMRadio.patch"
+    ["packages/apps/Trebuchet"]="packages-apps-Trebuchet.patch"
     ["packages/modules/IntentResolver"]="packages-modules-IntentResolver.patch"
     ["system/core"]="system-core.patch"
 )
