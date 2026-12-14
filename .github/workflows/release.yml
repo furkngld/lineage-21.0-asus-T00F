@@ -183,7 +183,7 @@ jobs:
           rm -rf platform_testing/tools/automotive/proxy
           df -h
 
-      - name: Overlay ASUS Zenfone 5 (T00F/T00J) trees & apply 19 Android 14 patches
+      - name: Overlay ASUS Zenfone 5 (T00F/T00J) trees & apply 20 Android 14 patches
         run: |
           set -euxo pipefail
           REPO_SRC="$GITHUB_WORKSPACE/repo"
