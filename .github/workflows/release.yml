@@ -159,7 +159,29 @@ jobs:
           mkdir -p .repo/local_manifests
           cp "$GITHUB_WORKSPACE/repo/manifests/slim.xml" .repo/local_manifests/slim.xml
 
-          repo sync -c --no-clone-bundle --no-tags --optimized-fetch --prune --force-sync -j12
+          # android.googlesource.com intermittently returns server-side quota errors
+          # ("RESOURCE_EXHAUSTED") for large prebuilt fetches; retry with backoff.
+          # Retries are incremental: already-fetched projects are skipped.
+          sync_ok=0
+          for attempt in 1 2 3 4 5; do
+            sync_jobs=12
+            if [ "$attempt" -ge 3 ]; then sync_jobs=4; fi
+            echo "=== repo sync attempt ${attempt}/5 (jobs=${sync_jobs}) ==="
+            if repo sync -c --no-clone-bundle --no-tags --optimized-fetch --prune \
+                 --force-sync -j"${sync_jobs}"; then
+              sync_ok=1
+              echo "repo sync succeeded on attempt ${attempt}"
+              break
+            fi
+            if [ "$attempt" -lt 5 ]; then
+              echo "repo sync attempt ${attempt} failed; retrying in $((attempt * 60))s" >&2
+              sleep $((attempt * 60))
+            fi
+          done
+          if [ "$sync_ok" -ne 1 ]; then
+            echo "ERROR: repo sync failed after 5 attempts (AOSP quota / RESOURCE_EXHAUSTED?)" >&2
+            exit 1
+          fi
 
           # Fetch real x86 WebView binary via Git LFS (single ~120 MB APK)
           if [ -d external/chromium-webview/prebuilt/x86 ]; then
@@ -396,7 +418,29 @@ jobs:
             -g default,-mips,-darwin,-notdefault,-qcom
           mkdir -p .repo/local_manifests
           cp "$GITHUB_WORKSPACE/repo/manifests/slim.xml" .repo/local_manifests/slim.xml
-          repo sync -c --no-clone-bundle --no-tags --optimized-fetch --prune --force-sync -j12
+          # android.googlesource.com intermittently returns server-side quota errors
+          # ("RESOURCE_EXHAUSTED") for large prebuilt fetches; retry with backoff.
+          # Retries are incremental: already-fetched projects are skipped.
+          sync_ok=0
+          for attempt in 1 2 3 4 5; do
+            sync_jobs=12
+            if [ "$attempt" -ge 3 ]; then sync_jobs=4; fi
+            echo "=== repo sync attempt ${attempt}/5 (jobs=${sync_jobs}) ==="
+            if repo sync -c --no-clone-bundle --no-tags --optimized-fetch --prune \
+                 --force-sync -j"${sync_jobs}"; then
+              sync_ok=1
+              echo "repo sync succeeded on attempt ${attempt}"
+              break
+            fi
+            if [ "$attempt" -lt 5 ]; then
+              echo "repo sync attempt ${attempt} failed; retrying in $((attempt * 60))s" >&2
+              sleep $((attempt * 60))
+            fi
+          done
+          if [ "$sync_ok" -ne 1 ]; then
+            echo "ERROR: repo sync failed after 5 attempts (AOSP quota / RESOURCE_EXHAUSTED?)" >&2
+            exit 1
+          fi
           if [ -d external/chromium-webview/prebuilt/x86 ]; then
             git -C external/chromium-webview/prebuilt/x86 lfs pull
           fi
