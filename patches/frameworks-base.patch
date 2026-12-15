@@ -418,3 +418,14 @@ index 0a4fc65..aed3b82 100644
 +         (Disable, force-stop or uninstalling updates). -->
 +    <string-array name="config_biometric_protected_package_names" translatable="false" />
  </resources>
+
+diff --git a/core/res/res/values/symbols.xml b/core/res/res/values/symbols.xml
+--- a/core/res/res/values/symbols.xml
++++ b/core/res/res/values/symbols.xml
+@@ -5374,5 +5374,6 @@
+   <java-symbol type="string" name="config_defaultContextualSearchPackageName" />
+   <java-symbol type="string" name="config_defaultContextualSearchKey" />
+   <java-symbol type="string" name="config_defaultContextualSearchEnabled" />
+   <java-symbol type="string" name="config_defaultContextualSearchLegacyEnabled" />
++  <java-symbol type="array" name="config_biometric_protected_package_names" />
+ </resources>
