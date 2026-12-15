@@ -29,6 +29,7 @@ declare -A PATCH_MAP=(
     ["packages/apps/FMRadio"]="packages-apps-FMRadio.patch"
     ["packages/apps/Trebuchet"]="packages-apps-Trebuchet.patch"
     ["packages/modules/IntentResolver"]="packages-modules-IntentResolver.patch"
+    ["packages/services/Mms"]="packages-services-Mms.patch"
     ["system/core"]="system-core.patch"
 )
 
