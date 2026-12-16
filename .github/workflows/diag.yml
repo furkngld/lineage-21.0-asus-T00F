@@ -19,6 +19,26 @@ jobs:
         with:
           path: repo
 
+      - name: Free disk space
+        run: |
+          set -euxo pipefail
+          sudo swapoff -a || true
+          sudo rm -f /mnt/swapfile /swapfile || true
+          sudo rm -rf \
+            /usr/share/dotnet /opt/ghc /opt/az /opt/microsoft \
+            /opt/hostedtoolcache/CodeQL /opt/hostedtoolcache/go /opt/hostedtoolcache/node \
+            /opt/hostedtoolcache/PyPy /opt/hostedtoolcache/Ruby /opt/hostedtoolcache/Java_* \
+            /opt/hostedtoolcache/boost /opt/hostedtoolcache/Python \
+            /usr/local/lib/android /usr/local/lib/node_modules /usr/local/share/boost \
+            /usr/local/share/chromium /usr/local/share/powershell /usr/local/share/phantomjs \
+            /usr/local/share/vcpkg /usr/local/graalvm /usr/local/aws-cli /usr/local/aws-sam-cli \
+            /usr/local/google-cloud-sdk /usr/lib/google-cloud-sdk /usr/lib/jvm/temurin-* \
+            /usr/lib/jvm/zulu-* /usr/share/miniconda /usr/share/swift /usr/share/rust \
+            /usr/share/sbt /usr/share/gradle* /usr/share/apache-maven* /usr/share/kotlinc \
+            /usr/local/.ghcup /usr/local/julia* /home/runner/.rustup /home/runner/.cargo || true
+          sudo docker system prune -af --volumes || true
+          df -h /
+
       - name: Sync slim tree and report disk usage
         run: |
           set -euxo pipefail
