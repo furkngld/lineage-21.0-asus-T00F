@@ -73,9 +73,25 @@ jobs:
           sudo rm -f /mnt/swapfile /swapfile /opt/swapfile || true
           sudo rm -rf \
             /usr/share/dotnet \
+            /usr/lib/dotnet \
             /opt/ghc \
             /opt/az \
             /opt/microsoft \
+            /opt/hostedtoolcache \
+            /opt/conda \
+            /opt/pyenv \
+            /usr/lib/jvm \
+            /usr/lib/mono \
+            /opt/mono \
+            /usr/local/swift \
+            /usr/local/share/nvm \
+            /usr/local/nvm \
+            /usr/local/rvm \
+            /usr/share/powershell \
+            /usr/share/code \
+            /usr/share/az_* \
+            /usr/local/share/gems \
+            /usr/local/share/ruby \
             /opt/hostedtoolcache/CodeQL \
             /opt/hostedtoolcache/go \
             /opt/hostedtoolcache/node \
@@ -216,6 +232,9 @@ jobs:
               *) rm -rf "$jdir" ;;
             esac
           done
+          # Keep prebuilts/abi-dumps/vndk/Android.bp (defines vndk_abi_dump_zip used by VTS
+          # golden), but drop its ~5 GB .lsdump payload which the device build never uses.
+          find prebuilts/abi-dumps/vndk -type f -name '*.lsdump' -delete || true
           # Remove Cuttlefish-only automotive test proxy so omitted device/google/cuttlefish has no dangling Soong ref
           rm -rf platform_testing/tools/automotive/proxy
           df -h
@@ -485,7 +504,11 @@ jobs:
               *) rm -rf "$jdir" ;;
             esac
           done
+          # Keep prebuilts/abi-dumps/vndk/Android.bp (defines vndk_abi_dump_zip used by VTS
+          # golden), but drop its ~5 GB .lsdump payload which the device build never uses.
+          find prebuilts/abi-dumps/vndk -type f -name '*.lsdump' -delete || true
           rm -rf platform_testing/tools/automotive/proxy
+          df -h
 
           REPO_SRC="$GITHUB_WORKSPACE/repo"
           mkdir -p "$BUILD_ROOT/device/asus" "$BUILD_ROOT/kernel/asus" "$BUILD_ROOT/vendor/asus" "$BUILD_ROOT/vendor/intel"
