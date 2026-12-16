@@ -54,4 +54,45 @@
   <!-- ================================================================ -->
   <remove-project name="LineageOS/android_prebuilts_gcc_linux-x86_x86_x86_64-linux-android-4.9" />
   <project path="prebuilts/gcc/linux-x86/x86/x86_64-linux-android-4.9" name="LineageOS/android_prebuilts_gcc_linux-x86_x86_x86_64-linux-android-4.9" groups="pdk,linux,x86" clone-depth="1" revision="lineage-18.1" />
+
+  <!-- Additional reclaim for the disk-constrained GitHub-hosted runner.
+       None of these projects are packaged into the T00F/T00J ROM image;
+       the device is non-Treble (no VNDK) and builds only for 32-bit x86. -->
+  <remove-project name="platform/cts" />
+  <remove-project name="platform/platform_testing" />
+  <remove-project name="platform/test/app_compat/csuite" />
+  <remove-project name="platform/test/cts-root" />
+  <remove-project name="platform/test/dittosuite" />
+  <remove-project name="platform/test/framework" />
+  <remove-project name="platform/test/mlts/benchmark" />
+  <remove-project name="platform/test/mlts/models" />
+  <remove-project name="platform/test/mts" />
+  <remove-project name="platform/test/robolectric-extensions" />
+  <remove-project name="platform/test/suite_harness" />
+  <remove-project name="platform/test/vts" />
+  <remove-project name="platform/test/vts-testcase/hal" />
+  <remove-project name="platform/test/vts-testcase/hal-trace" />
+  <remove-project name="platform/test/vts-testcase/kernel" />
+  <remove-project name="platform/test/vts-testcase/nbu" />
+  <remove-project name="platform/test/vts-testcase/performance" />
+  <remove-project name="platform/test/vts-testcase/security" />
+  <remove-project name="platform/test/vts-testcase/vndk" />
+  <remove-project name="platform/test/catbox" />
+  <remove-project name="platform/external/deqp" />
+  <remove-project name="platform/external/deqp-deps/SPIRV-Headers" />
+  <remove-project name="platform/external/deqp-deps/SPIRV-Tools" />
+  <remove-project name="platform/external/deqp-deps/amber" />
+  <remove-project name="platform/external/deqp-deps/glslang" />
+  <remove-project name="platform/prebuilts/jdk/jdk8" />
+  <remove-project name="platform/prebuilts/jdk/jdk9" />
+  <remove-project name="platform/prebuilts/jdk/jdk11" />
+  <remove-project name="platform/prebuilts/jdk/jdk21" />
+  <remove-project name="platform/prebuilts/vndk/v29" />
+  <remove-project name="platform/prebuilts/vndk/v30" />
+  <remove-project name="platform/prebuilts/vndk/v31" />
+  <remove-project name="platform/prebuilts/vndk/v32" />
+  <remove-project name="platform/prebuilts/vndk/v33" />
+  <remove-project name="platform/prebuilts/vndk/v34" />
+  <remove-project name="platform/prebuilts/abi-dumps/vndk" />
+  <remove-project name="platform/prebuilts/gcc/linux-x86/host/x86_64-w64-mingw32-4.8" />
 </manifest>
