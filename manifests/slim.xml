@@ -60,9 +60,12 @@
        the device is non-Treble and builds only for 32-bit x86; however
        prebuilts/vndk/v* must stay for the vndk*.libraries.*.txt module
        definitions referenced by packages/modules/vndk/apex/Android.bp,
-       and the mingw gcc prebuilt defines libwinpthread used by mkbootimg
-       and libprocessgroup headers.
-       Keep test/tradefed projects (cts, vts, suite_harness, deqp, ...):
+       the mingw gcc prebuilt defines libwinpthread used by mkbootimg
+       and libprocessgroup headers, and prebuilts/abi-dumps/vndk defines
+       vndk_abi_dump_zip referenced by test/vts-testcase/vndk/golden.
+       The huge .lsdump payload under abi-dumps/vndk is deleted after sync
+       instead of removing the project.
+       Keep test/tradefed projects (cts, vts, suite_harness, ...):
        their Android.bp files define cts_defaults, tradefed_defaults,
        mts-target-sdk-version-current and related defaults referenced by
        other modules, so removing them breaks Soong analysis. -->
@@ -70,5 +73,10 @@
   <remove-project name="platform/prebuilts/jdk/jdk9" />
   <remove-project name="platform/prebuilts/jdk/jdk11" />
   <remove-project name="platform/prebuilts/jdk/jdk21" />
-  <remove-project name="platform/prebuilts/abi-dumps/vndk" />
+  <!-- deqp is test-only (VTS/CTS graphics); not referenced by device modules. -->
+  <remove-project name="platform/external/deqp" />
+  <remove-project name="platform/external/deqp-deps/SPIRV-Headers" />
+  <remove-project name="platform/external/deqp-deps/SPIRV-Tools" />
+  <remove-project name="platform/external/deqp-deps/amber" />
+  <remove-project name="platform/external/deqp-deps/glslang" />
 </manifest>
