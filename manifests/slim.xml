@@ -60,7 +60,7 @@
        the device is non-Treble (no VNDK) and builds only for 32-bit x86. -->
   <remove-project name="platform/cts" />
   <remove-project name="platform/platform_testing" />
-  <remove-project name="platform/test/app_compat/csuite" />
+  <!-- Keep platform/test/app_compat/csuite: it defines the csuite_test module type used by art/test and frameworks/base tests. -->
   <remove-project name="platform/test/cts-root" />
   <remove-project name="platform/test/dittosuite" />
   <remove-project name="platform/test/framework" />
