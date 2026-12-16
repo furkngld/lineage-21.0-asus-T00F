@@ -59,7 +59,9 @@
        None of these projects are packaged into the T00F/T00J ROM image;
        the device is non-Treble and builds only for 32-bit x86; however
        prebuilts/vndk/v* must stay for the vndk*.libraries.*.txt module
-       definitions referenced by packages/modules/vndk/apex/Android.bp.
+       definitions referenced by packages/modules/vndk/apex/Android.bp,
+       and the mingw gcc prebuilt defines libwinpthread used by mkbootimg
+       and libprocessgroup headers.
        Keep test/tradefed projects (cts, vts, suite_harness, deqp, ...):
        their Android.bp files define cts_defaults, tradefed_defaults,
        mts-target-sdk-version-current and related defaults referenced by
@@ -69,5 +71,4 @@
   <remove-project name="platform/prebuilts/jdk/jdk11" />
   <remove-project name="platform/prebuilts/jdk/jdk21" />
   <remove-project name="platform/prebuilts/abi-dumps/vndk" />
-  <remove-project name="platform/prebuilts/gcc/linux-x86/host/x86_64-w64-mingw32-4.8" />
 </manifest>
