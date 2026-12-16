@@ -41,4 +41,17 @@
   <remove-project name="LineageOS/android_prebuilts_clang_kernel_linux-x86_clang-r416183b" />
   <remove-project name="LineageOS/android_prebuilts_gcc_linux-x86_aarch64_aarch64-linux-android-4.9" />
   <remove-project name="LineageOS/android_prebuilts_gcc_linux-x86_arm_arm-linux-androideabi-4.9" />
+  <!-- ================================================================ -->
+  <!-- x86 GCC 4.9 kernel toolchain: LOS-UL pins this project at        -->
+  <!-- revision lineage-19.1, where bin/real-x86_64-linux-android-gcc   -->
+  <!-- is a duplicate copy of the python wrapper instead of a symlink   -->
+  <!-- to the real gcc binary (x86_64-linux-android-gcc-4.9.x). The     -->
+  <!-- wrapper then looks for a nonexistent "real-real-" binary and     -->
+  <!-- every kernel gcc invocation dies with os.execv() FileNotFoundError -->
+  <!-- (Errno 2). The device builds the kernel with gcc                 -->
+  <!-- (TARGET_KERNEL_CLANG_COMPILE := false), so re-pin to lineage-18.1 -->
+  <!-- where the symlink chain is intact.                               -->
+  <!-- ================================================================ -->
+  <remove-project name="LineageOS/android_prebuilts_gcc_linux-x86_x86_x86_64-linux-android-4.9" />
+  <project path="prebuilts/gcc/linux-x86/x86/x86_64-linux-android-4.9" name="LineageOS/android_prebuilts_gcc_linux-x86_x86_x86_64-linux-android-4.9" groups="pdk,linux,x86" clone-depth="1" revision="lineage-18.1" />
 </manifest>

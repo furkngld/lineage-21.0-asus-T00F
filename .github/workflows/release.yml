@@ -193,7 +193,6 @@ jobs:
           rm -rf .repo
           rm -rf prebuilts/clang/host/linux-x86/clang-r450784e \
                  prebuilts/clang/host/linux-x86/clang-r475365b \
-                 prebuilts/clang/host/linux-x86/clang-r487747c \
                  prebuilts/clang/host/linux-x86/clang-r498229b
           rm -rf prebuilts/rust/darwin-x86
           if [ -d prebuilts/rust/linux-x86/1.75.0 ]; then
@@ -447,7 +446,6 @@ jobs:
           rm -rf .repo
           rm -rf prebuilts/clang/host/linux-x86/clang-r450784e \
                  prebuilts/clang/host/linux-x86/clang-r475365b \
-                 prebuilts/clang/host/linux-x86/clang-r487747c \
                  prebuilts/clang/host/linux-x86/clang-r498229b
           rm -rf prebuilts/rust/darwin-x86
           if [ -d prebuilts/rust/linux-x86/1.75.0 ]; then
