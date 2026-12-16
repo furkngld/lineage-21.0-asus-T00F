@@ -57,32 +57,11 @@
 
   <!-- Additional reclaim for the disk-constrained GitHub-hosted runner.
        None of these projects are packaged into the T00F/T00J ROM image;
-       the device is non-Treble (no VNDK) and builds only for 32-bit x86. -->
-  <remove-project name="platform/cts" />
-  <remove-project name="platform/platform_testing" />
-  <!-- Keep platform/test/app_compat/csuite: it defines the csuite_test module type used by art/test and frameworks/base tests. -->
-  <remove-project name="platform/test/cts-root" />
-  <remove-project name="platform/test/dittosuite" />
-  <remove-project name="platform/test/framework" />
-  <remove-project name="platform/test/mlts/benchmark" />
-  <remove-project name="platform/test/mlts/models" />
-  <remove-project name="platform/test/mts" />
-  <remove-project name="platform/test/robolectric-extensions" />
-  <remove-project name="platform/test/suite_harness" />
-  <remove-project name="platform/test/vts" />
-  <remove-project name="platform/test/vts-testcase/hal" />
-  <remove-project name="platform/test/vts-testcase/hal-trace" />
-  <remove-project name="platform/test/vts-testcase/kernel" />
-  <remove-project name="platform/test/vts-testcase/nbu" />
-  <remove-project name="platform/test/vts-testcase/performance" />
-  <remove-project name="platform/test/vts-testcase/security" />
-  <remove-project name="platform/test/vts-testcase/vndk" />
-  <remove-project name="platform/test/catbox" />
-  <remove-project name="platform/external/deqp" />
-  <remove-project name="platform/external/deqp-deps/SPIRV-Headers" />
-  <remove-project name="platform/external/deqp-deps/SPIRV-Tools" />
-  <remove-project name="platform/external/deqp-deps/amber" />
-  <remove-project name="platform/external/deqp-deps/glslang" />
+       the device is non-Treble (no VNDK) and builds only for 32-bit x86.
+       Keep test/tradefed projects (cts, vts, suite_harness, deqp, ...):
+       their Android.bp files define cts_defaults, tradefed_defaults,
+       mts-target-sdk-version-current and related defaults referenced by
+       other modules, so removing them breaks Soong analysis. -->
   <remove-project name="platform/prebuilts/jdk/jdk8" />
   <remove-project name="platform/prebuilts/jdk/jdk9" />
   <remove-project name="platform/prebuilts/jdk/jdk11" />
