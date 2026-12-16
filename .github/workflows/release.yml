@@ -66,11 +66,11 @@ jobs:
         with:
           path: repo
 
-      - name: Free disk space, create 6G swap & install build dependencies + ccache
+      - name: Free disk space, create 4G swap & install build dependencies + ccache
         run: |
           set -euxo pipefail
           sudo swapoff -a || true
-          sudo rm -f /mnt/swapfile /swapfile || true
+          sudo rm -f /mnt/swapfile /swapfile /opt/swapfile || true
           sudo rm -rf \
             /usr/share/dotnet \
             /opt/ghc \
@@ -110,6 +110,11 @@ jobs:
             /home/runner/.rustup \
             /home/runner/.cargo || true
           sudo docker system prune -af --volumes || true
+          sudo rm -rf \
+            /usr/share/doc /usr/share/man /usr/share/locale \
+            /opt/google /usr/lib/llvm-* \
+            /usr/local/share/chromedriver* /usr/local/share/gecko* \
+            /usr/local/share/selenium* || true
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             bc bison build-essential ccache cpio curl flex g++-multilib gcc-multilib \
@@ -122,7 +127,7 @@ jobs:
           sudo rm -rf /var/lib/apt/lists/*
           sudo mkdir -p "$BUILD_ROOT" "$CCACHE_DIR"
           sudo chown -R "$(id -u):$(id -g)" "$BUILD_ROOT" "$CCACHE_DIR"
-          sudo fallocate -l 10G /opt/swapfile
+          sudo fallocate -l 4G /opt/swapfile
           sudo chmod 600 /opt/swapfile
           sudo mkswap /opt/swapfile
           sudo swapon /opt/swapfile
@@ -194,12 +199,23 @@ jobs:
           rm -rf prebuilts/clang/host/linux-x86/clang-r450784e \
                  prebuilts/clang/host/linux-x86/clang-r475365b \
                  prebuilts/clang/host/linux-x86/clang-r498229b
-          rm -rf prebuilts/rust/darwin-x86
+          # Keep only the Linux x86_64 Rust 1.75.0 toolchain; drop other
+          # targets/versions (darwin/windows/musl/old toolchains ~15 GB).
+          rm -rf prebuilts/rust/darwin-x86 \
+                 prebuilts/rust/windows-x86 \
+                 prebuilts/rust/linux-musl-x86
           if [ -d prebuilts/rust/linux-x86/1.75.0 ]; then
             for rdir in prebuilts/rust/linux-x86/[0-9]*; do
               [ "$(basename "$rdir")" = "1.75.0" ] || rm -rf "$rdir"
             done
           fi
+          # JDK 17 Linux x86_64 is the only Java toolchain used on this host.
+          for jdir in prebuilts/jdk/jdk17/*; do
+            case "$(basename "$jdir")" in
+              linux-x86|Android.bp|BUILD.bazel|manifest.xml|update.sh) ;;
+              *) rm -rf "$jdir" ;;
+            esac
+          done
           # Remove Cuttlefish-only automotive test proxy so omitted device/google/cuttlefish has no dangling Soong ref
           rm -rf platform_testing/tools/automotive/proxy
           df -h
@@ -354,11 +370,11 @@ jobs:
         with:
           path: repo
 
-      - name: Free disk space, create 6G swap & install build dependencies + ccache
+      - name: Free disk space, create 4G swap & install build dependencies + ccache
         run: |
           set -euxo pipefail
           sudo swapoff -a || true
-          sudo rm -f /mnt/swapfile /swapfile || true
+          sudo rm -f /mnt/swapfile /swapfile /opt/swapfile || true
           sudo rm -rf \
             /usr/share/dotnet /opt/ghc /opt/az /opt/microsoft \
             /opt/hostedtoolcache/CodeQL /opt/hostedtoolcache/go /opt/hostedtoolcache/node \
@@ -372,6 +388,11 @@ jobs:
             /usr/share/sbt /usr/share/gradle* /usr/share/apache-maven* /usr/share/kotlinc \
             /usr/local/.ghcup /usr/local/julia* /home/runner/.rustup /home/runner/.cargo || true
           sudo docker system prune -af --volumes || true
+          sudo rm -rf \
+            /usr/share/doc /usr/share/man /usr/share/locale \
+            /opt/google /usr/lib/llvm-* \
+            /usr/local/share/chromedriver* /usr/local/share/gecko* \
+            /usr/local/share/selenium* || true
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             bc bison build-essential ccache cpio curl flex g++-multilib gcc-multilib \
@@ -384,7 +405,7 @@ jobs:
           sudo rm -rf /var/lib/apt/lists/*
           sudo mkdir -p "$BUILD_ROOT" "$CCACHE_DIR"
           sudo chown -R "$(id -u):$(id -g)" "$BUILD_ROOT" "$CCACHE_DIR"
-          sudo fallocate -l 10G /opt/swapfile
+          sudo fallocate -l 4G /opt/swapfile
           sudo chmod 600 /opt/swapfile
           sudo mkswap /opt/swapfile
           sudo swapon /opt/swapfile
@@ -447,12 +468,23 @@ jobs:
           rm -rf prebuilts/clang/host/linux-x86/clang-r450784e \
                  prebuilts/clang/host/linux-x86/clang-r475365b \
                  prebuilts/clang/host/linux-x86/clang-r498229b
-          rm -rf prebuilts/rust/darwin-x86
+          # Keep only the Linux x86_64 Rust 1.75.0 toolchain; drop other
+          # targets/versions (darwin/windows/musl/old toolchains ~15 GB).
+          rm -rf prebuilts/rust/darwin-x86 \
+                 prebuilts/rust/windows-x86 \
+                 prebuilts/rust/linux-musl-x86
           if [ -d prebuilts/rust/linux-x86/1.75.0 ]; then
             for rdir in prebuilts/rust/linux-x86/[0-9]*; do
               [ "$(basename "$rdir")" = "1.75.0" ] || rm -rf "$rdir"
             done
           fi
+          # JDK 17 Linux x86_64 is the only Java toolchain used on this host.
+          for jdir in prebuilts/jdk/jdk17/*; do
+            case "$(basename "$jdir")" in
+              linux-x86|Android.bp|BUILD.bazel|manifest.xml|update.sh) ;;
+              *) rm -rf "$jdir" ;;
+            esac
+          done
           rm -rf platform_testing/tools/automotive/proxy
 
           REPO_SRC="$GITHUB_WORKSPACE/repo"
