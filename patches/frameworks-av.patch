@@ -254,9 +254,10 @@ index 725e5a6..f17a91f 100644
 @@ -302,10 +302,12 @@ void AudioFlinger::onFirstRef()
      gAudioFlinger = this;  // we are already refcounted, store into atomic pointer.
      mDeviceEffectManager = sp<DeviceEffectManager>::make(
-             sp<IAfDeviceEffectManagerCallback>::fromExisting(this)),
+-            sp<IAfDeviceEffectManagerCallback>::fromExisting(this)),
 -    mDevicesFactoryHalCallback = new DevicesFactoryHalCallbackImpl;
 -    mDevicesFactoryHal->setCallbackOnce(mDevicesFactoryHalCallback);
++            sp<IAfDeviceEffectManagerCallback>::fromExisting(this));
 +    if (mDevicesFactoryHal != nullptr) {
 +        mDevicesFactoryHalCallback = new DevicesFactoryHalCallbackImpl;
 +        mDevicesFactoryHal->setCallbackOnce(mDevicesFactoryHalCallback);
