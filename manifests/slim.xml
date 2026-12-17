@@ -69,7 +69,7 @@
        their Android.bp files define cts_defaults, tradefed_defaults,
        mts-target-sdk-version-current and related defaults referenced by
        other modules, so removing them breaks Soong analysis. -->
-  <remove-project name="platform/prebuilts/jdk/jdk8" />
+  <!-- Keep jdk8: apache-commons-io/lang reference its rt.jar/jce.jar paths. -->
   <remove-project name="platform/prebuilts/jdk/jdk9" />
   <remove-project name="platform/prebuilts/jdk/jdk11" />
   <remove-project name="platform/prebuilts/jdk/jdk21" />
