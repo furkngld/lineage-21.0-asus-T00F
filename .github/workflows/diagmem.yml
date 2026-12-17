@@ -8,25 +8,23 @@ jobs:
       - name: diag
         run: |
           set -x
-          uname -a
-          free -h
-          swapon --show
-          cat /proc/swaps
-          ls -l /dev/zram* || true
-          lsmod | grep -i zram || true
-          cat /sys/module/zswap/parameters/enabled || true
+          uname -r
+          apt-cache show linux-modules-extra-$(uname -r) | grep -E "Package|Version|Size|Installed-Size" | head -10 || true
+          apt-cache policy linux-modules-extra-$(uname -r) || true
+          df -h /
+          echo "zswap: $(cat /sys/module/zswap/parameters/enabled 2>/dev/null)"
+          ls /lib/modules/$(uname -r)/kernel/drivers/block/ || true
+          sudo apt-get update -qq || true
+          sudo apt-get install -y --no-install-recommends linux-modules-extra-$(uname -r) || sudo apt-get install -y --no-install-recommends linux-modules-extra-azure || true
+          df -h /
           sudo modprobe zram num_devices=1 || true
           lsmod | grep -i zram || true
           ls -l /dev/zram* || true
           sudo zramctl || true
-          echo 8G | sudo tee /sys/block/zram0/disksize || true
+          echo 12G | sudo tee /sys/block/zram0/disksize || true
           sudo mkswap /dev/zram0 || true
           sudo swapon /dev/zram0 || true
           swapon --show
           free -h
           zramctl || true
-          dpkg -l | grep -i linux-modules || true
-          ls /lib/modules/$(uname -r)/kernel/drivers/block/ 2>/dev/null | head -20 || true
-          ls /lib/modules/$(uname -r)/kernel/drivers/block/zram 2>/dev/null || true
-          modinfo zram 2>/dev/null | head -10 || true
-          sudo modinfo zram 2>/dev/null | head -10 || true
+          sudo zramctl --find --size 12G --algorithm lz4 2>&1 || true
