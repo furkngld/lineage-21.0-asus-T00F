@@ -49,6 +49,9 @@ env:
   KBUILD_BUILD_USER: furkngld
   KBUILD_BUILD_HOST: github
   GOGC: '50'
+  # Cap Go heap during Soong analysis; without it soong_build can exhaust
+  # 15 GiB RAM + 4 GiB swap and the hosted runner is killed (shutdown signal).
+  GOMEMLIMIT: '10GiB'
   LANG: C
 
 jobs:
@@ -147,6 +150,14 @@ jobs:
           sudo chmod 600 /opt/swapfile
           sudo mkswap /opt/swapfile
           sudo swapon /opt/swapfile
+          # Add compressed zram swap (no disk cost) so Soong analysis has
+          # enough virtual memory headroom on the 15 GiB runner.
+          sudo modprobe zram num_devices=1 || true
+          if [ -b /dev/zram0 ]; then
+            echo 4G | sudo tee /sys/block/zram0/disksize >/dev/null || true
+            sudo mkswap /dev/zram0 || true
+            sudo swapon /dev/zram0 || true
+          fi
           df -h
           free -h
 
