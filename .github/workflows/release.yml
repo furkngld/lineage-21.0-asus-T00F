@@ -49,9 +49,6 @@ env:
   KBUILD_BUILD_USER: furkngld
   KBUILD_BUILD_HOST: github
   GOGC: '50'
-  # Cap Go heap during Soong analysis; without it soong_build can exhaust
-  # 15 GiB RAM + 4 GiB swap and the hosted runner is killed (shutdown signal).
-  GOMEMLIMIT: '10GiB'
   LANG: C
 
 jobs:
@@ -69,7 +66,7 @@ jobs:
         with:
           path: repo
 
-      - name: Free disk space, create 4G swap & install build dependencies + ccache
+      - name: Free disk space, enable zram swap & install build dependencies + ccache
         run: |
           set -euxo pipefail
           sudo swapoff -a || true
@@ -142,22 +139,33 @@ jobs:
             libncurses5-dev libsdl1.2-dev libssl-dev libxml2 libxml2-utils \
             lzop pngcrush python3 python-is-python3 rsync schedtool \
             squashfs-tools unzip xsltproc zip zlib1g-dev zstd
+          # zram module lives in linux-modules-extra on the Azure kernel.
+          sudo apt-get install -y --no-install-recommends "linux-modules-extra-$(uname -r)" || \
+            sudo apt-get install -y --no-install-recommends linux-modules-extra-azure || true
           sudo apt-get clean
           sudo rm -rf /var/lib/apt/lists/*
+          sudo rm -rf /usr/share/doc /usr/share/man /usr/share/locale || true
           sudo mkdir -p "$BUILD_ROOT" "$CCACHE_DIR"
           sudo chown -R "$(id -u):$(id -g)" "$BUILD_ROOT" "$CCACHE_DIR"
-          sudo fallocate -l 4G /opt/swapfile
-          sudo chmod 600 /opt/swapfile
-          sudo mkswap /opt/swapfile
-          sudo swapon /opt/swapfile
-          # Add compressed zram swap (no disk cost) so Soong analysis has
-          # enough virtual memory headroom on the 15 GiB runner.
+          # Android 14 Soong analysis needs ~25-30 GB RAM+swap on a 15 GiB runner.
+          # Use compressed zram swap (no disk cost); fall back to disk swap only if
+          # zram cannot be enabled.
           sudo modprobe zram num_devices=1 || true
           if [ -b /dev/zram0 ]; then
-            echo 4G | sudo tee /sys/block/zram0/disksize >/dev/null || true
-            sudo mkswap /dev/zram0 || true
-            sudo swapon /dev/zram0 || true
+            echo lz4 | sudo tee /sys/block/zram0/comp_algorithm >/dev/null || true
+            echo 32G | sudo tee /sys/block/zram0/disksize >/dev/null
+            sudo mkswap /dev/zram0
+            sudo swapon -p 100 /dev/zram0
+            sudo sysctl -w vm.swappiness=100 || true
+          else
+            echo "WARNING: /dev/zram0 unavailable; falling back to 12G disk swapfile" >&2
+            sudo fallocate -l 12G /opt/swapfile
+            sudo chmod 600 /opt/swapfile
+            sudo mkswap /opt/swapfile
+            sudo swapon -p 100 /opt/swapfile
           fi
+          swapon --show || true
+          zramctl || true
           df -h
           free -h
 
@@ -300,8 +308,18 @@ jobs:
           export _JAVA_OPTIONS="-Xmx3g"
 
           set +e
+          # Live resource monitor (helps diagnose runner memory/disk pressure)
+          ( while :; do
+              printf 'mon %s ' "$(date -u +%H:%M:%S)"
+              free -m | awk '/^Mem:/{printf "mem used=%sM avail=%sM ", $3, $7} /^Swap:/{printf "swap used=%sM total=%sM ", $3, $2}'
+              df -h / | awk 'NR==2{printf "disk used=%s avail=%s\n", $3, $4}'
+              ps -eo rss,comm --sort=-rss | awk 'NR<=4{printf "  rss=%sKB %s\n",$1,$2}'
+              sleep 30
+            done ) &
+          MON_PID=$!
           timeout --signal=INT --kill-after=5m 265m build/soong/soong_ui.bash --make-mode -j"${JOBS}" bacon
           RC=$?
+          kill "$MON_PID" 2>/dev/null || true
           set -e
 
           echo "=== ccache stats after Stage 1 (exit code: $RC) ==="
@@ -400,23 +418,65 @@ jobs:
         with:
           path: repo
 
-      - name: Free disk space, create 4G swap & install build dependencies + ccache
+      - name: Free disk space, enable zram swap & install build dependencies + ccache
         run: |
           set -euxo pipefail
           sudo swapoff -a || true
           sudo rm -f /mnt/swapfile /swapfile /opt/swapfile || true
           sudo rm -rf \
-            /usr/share/dotnet /opt/ghc /opt/az /opt/microsoft \
-            /opt/hostedtoolcache/CodeQL /opt/hostedtoolcache/go /opt/hostedtoolcache/node \
-            /opt/hostedtoolcache/PyPy /opt/hostedtoolcache/Ruby /opt/hostedtoolcache/Java_* \
-            /opt/hostedtoolcache/boost /opt/hostedtoolcache/Python \
-            /usr/local/lib/android /usr/local/lib/node_modules /usr/local/share/boost \
-            /usr/local/share/chromium /usr/local/share/powershell /usr/local/share/phantomjs \
-            /usr/local/share/vcpkg /usr/local/graalvm /usr/local/aws-cli /usr/local/aws-sam-cli \
-            /usr/local/google-cloud-sdk /usr/lib/google-cloud-sdk /usr/lib/jvm/temurin-* \
-            /usr/lib/jvm/zulu-* /usr/share/miniconda /usr/share/swift /usr/share/rust \
-            /usr/share/sbt /usr/share/gradle* /usr/share/apache-maven* /usr/share/kotlinc \
-            /usr/local/.ghcup /usr/local/julia* /home/runner/.rustup /home/runner/.cargo || true
+            /usr/share/dotnet \
+            /usr/lib/dotnet \
+            /opt/ghc \
+            /opt/az \
+            /opt/microsoft \
+            /opt/hostedtoolcache \
+            /opt/conda \
+            /opt/pyenv \
+            /usr/lib/jvm \
+            /usr/lib/mono \
+            /opt/mono \
+            /usr/local/swift \
+            /usr/local/share/nvm \
+            /usr/local/nvm \
+            /usr/local/rvm \
+            /usr/share/powershell \
+            /usr/share/code \
+            /usr/share/az_* \
+            /usr/local/share/gems \
+            /usr/local/share/ruby \
+            /opt/hostedtoolcache/CodeQL \
+            /opt/hostedtoolcache/go \
+            /opt/hostedtoolcache/node \
+            /opt/hostedtoolcache/PyPy \
+            /opt/hostedtoolcache/Ruby \
+            /opt/hostedtoolcache/Java_* \
+            /opt/hostedtoolcache/boost \
+            /opt/hostedtoolcache/Python \
+            /usr/local/lib/android \
+            /usr/local/lib/node_modules \
+            /usr/local/share/boost \
+            /usr/local/share/chromium \
+            /usr/local/share/powershell \
+            /usr/local/share/phantomjs \
+            /usr/local/share/vcpkg \
+            /usr/local/graalvm \
+            /usr/local/aws-cli \
+            /usr/local/aws-sam-cli \
+            /usr/local/google-cloud-sdk \
+            /usr/lib/google-cloud-sdk \
+            /usr/lib/jvm/temurin-* \
+            /usr/lib/jvm/zulu-* \
+            /usr/share/miniconda \
+            /usr/share/swift \
+            /usr/share/rust \
+            /usr/share/sbt \
+            /usr/share/gradle* \
+            /usr/share/apache-maven* \
+            /usr/share/kotlinc \
+            /usr/local/.ghcup \
+            /usr/local/julia* \
+            /home/runner/.rustup \
+            /home/runner/.cargo || true
           sudo docker system prune -af --volumes || true
           sudo rm -rf \
             /usr/share/doc /usr/share/man /usr/share/locale \
@@ -431,14 +491,35 @@ jobs:
             libncurses5-dev libsdl1.2-dev libssl-dev libxml2 libxml2-utils \
             lzop pngcrush python3 python-is-python3 rsync schedtool \
             squashfs-tools unzip xsltproc zip zlib1g-dev zstd
+          # zram module lives in linux-modules-extra on the Azure kernel.
+          sudo apt-get install -y --no-install-recommends "linux-modules-extra-$(uname -r)" || \
+            sudo apt-get install -y --no-install-recommends linux-modules-extra-azure || true
           sudo apt-get clean
           sudo rm -rf /var/lib/apt/lists/*
+          sudo rm -rf /usr/share/doc /usr/share/man /usr/share/locale || true
           sudo mkdir -p "$BUILD_ROOT" "$CCACHE_DIR"
           sudo chown -R "$(id -u):$(id -g)" "$BUILD_ROOT" "$CCACHE_DIR"
-          sudo fallocate -l 4G /opt/swapfile
-          sudo chmod 600 /opt/swapfile
-          sudo mkswap /opt/swapfile
-          sudo swapon /opt/swapfile
+          # Android 14 Soong analysis needs ~25-30 GB RAM+swap on a 15 GiB runner.
+          # Use compressed zram swap (no disk cost); fall back to disk swap only if
+          # zram cannot be enabled.
+          sudo modprobe zram num_devices=1 || true
+          if [ -b /dev/zram0 ]; then
+            echo lz4 | sudo tee /sys/block/zram0/comp_algorithm >/dev/null || true
+            echo 32G | sudo tee /sys/block/zram0/disksize >/dev/null
+            sudo mkswap /dev/zram0
+            sudo swapon -p 100 /dev/zram0
+            sudo sysctl -w vm.swappiness=100 || true
+          else
+            echo "WARNING: /dev/zram0 unavailable; falling back to 12G disk swapfile" >&2
+            sudo fallocate -l 12G /opt/swapfile
+            sudo chmod 600 /opt/swapfile
+            sudo mkswap /opt/swapfile
+            sudo swapon -p 100 /opt/swapfile
+          fi
+          swapon --show || true
+          zramctl || true
+          df -h
+          free -h
 
       - name: Restore warm ccache from Stage 1
         uses: actions/cache/restore@v4
@@ -494,6 +575,7 @@ jobs:
           if [ -d external/chromium-webview/prebuilt/x86 ]; then
             git -C external/chromium-webview/prebuilt/x86 lfs pull
           fi
+          # Reclaim ~30+ GB before compiling: drop .repo, unused legacy Clang versions (keep clang-r510928, clang-3289846 & clang-stable), and unused Rust versions (keep 1.75.0)
           rm -rf .repo
           rm -rf prebuilts/clang/host/linux-x86/clang-r450784e \
                  prebuilts/clang/host/linux-x86/clang-r475365b \
@@ -518,8 +600,9 @@ jobs:
           # Keep prebuilts/abi-dumps/vndk/Android.bp (defines vndk_abi_dump_zip used by VTS
           # golden), but drop its ~5 GB .lsdump payload which the device build never uses.
           find prebuilts/abi-dumps/vndk -type f -name '*.lsdump' -delete || true
+          # Remove Cuttlefish-only automotive test proxy so omitted device/google/cuttlefish has no dangling Soong ref
           rm -rf platform_testing/tools/automotive/proxy
-          df -h
+
 
           REPO_SRC="$GITHUB_WORKSPACE/repo"
           mkdir -p "$BUILD_ROOT/device/asus" "$BUILD_ROOT/kernel/asus" "$BUILD_ROOT/vendor/asus" "$BUILD_ROOT/vendor/intel"
@@ -562,8 +645,18 @@ jobs:
           export WITH_DEXPREOPT="$WITH_DEXPREOPT_VAL"
           export _JAVA_OPTIONS="-Xmx3g"
           set +e
+          # Live resource monitor (helps diagnose runner memory/disk pressure)
+          ( while :; do
+              printf 'mon %s ' "$(date -u +%H:%M:%S)"
+              free -m | awk '/^Mem:/{printf "mem used=%sM avail=%sM ", $3, $7} /^Swap:/{printf "swap used=%sM total=%sM ", $3, $2}'
+              df -h / | awk 'NR==2{printf "disk used=%s avail=%s\n", $3, $4}'
+              ps -eo rss,comm --sort=-rss | awk 'NR<=4{printf "  rss=%sKB %s\n",$1,$2}'
+              sleep 30
+            done ) &
+          MON_PID=$!
           build/soong/soong_ui.bash --make-mode -j"${JOBS}" bacon
           RC=$?
+          kill "$MON_PID" 2>/dev/null || true
           set -e
           ccache -s || true
           CCACHE_MB=$(du -sm "$CCACHE_DIR" | awk '{print $1}')
