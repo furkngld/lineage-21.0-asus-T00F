@@ -22,6 +22,7 @@ include $(CLEAR_VARS)
 
 LOCAL_CFLAGS += -Werror -Wno-sizeof-array-argument
 LOCAL_MODULE_PATH := $(TARGET_OUT_SHARED_LIBRARIES)/hw
+LOCAL_HEADER_LIBRARIES := libhardware_headers
 LOCAL_SHARED_LIBRARIES := liblog libcutils libutils
 LOCAL_SRC_FILES := power.cpp
 LOCAL_MODULE := power.redhookbay

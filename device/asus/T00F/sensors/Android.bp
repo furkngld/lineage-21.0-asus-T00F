@@ -11,5 +11,7 @@ cc_library_static {
         "libutils",
         "libdl"
     ],
+    header_libs: ["libhardware_headers"],
+    export_header_lib_headers: ["libhardware_headers"],
     export_include_dirs: ["."],
 }
