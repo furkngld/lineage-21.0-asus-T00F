@@ -87,7 +87,7 @@ void GraphicBufferAllocator::dumpToSystemLog()
 {
     String8 s;
     GraphicBufferAllocator::getInstance().dump(s);
-    ALOGD("%s", s.string());
+    ALOGD("%s", s.c_str());
 }
 
 status_t GraphicBufferAllocator::alloc(uint32_t width, uint32_t height,

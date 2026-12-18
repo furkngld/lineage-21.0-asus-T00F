@@ -21,7 +21,24 @@
 
 #include <utils/threads.h>
 #include <utils/String8.h>
-#include <hardware/keymaster0.h>
+#include <stddef.h>
+#include <hardware/hardware.h>
+
+// hardware/keymaster0.h (and keymaster_common.h) were removed from libhardware
+// in Android 14. This adapter only needs the keystore module ID, the version
+// constant and the trivial keystore_module wrapper, so define them here
+// (values identical to the Android 11 keymaster_common.h).
+#ifndef KEYSTORE_HARDWARE_MODULE_ID
+#define KEYSTORE_HARDWARE_MODULE_ID "keystore"
+#endif
+#ifndef KEYMASTER_DEVICE_API_VERSION_0_3
+#define KEYMASTER_DEVICE_API_VERSION_0_3 HARDWARE_DEVICE_API_VERSION(0, 3)
+#endif
+
+struct keystore_module {
+    // "common" must be the first member (there are no keystore-specific methods).
+    hw_module_t common;
+};
 
 static struct keystore_module *gVendorModule;
 
@@ -46,7 +63,7 @@ static struct hw_module_methods_t keymaster_module_methods = {
 
 struct keystore_module HAL_MODULE_INFO_SYM = {
     .common = {
-         tag: HARDWARE_MODULE_TAG,
+         .tag = HARDWARE_MODULE_TAG,
          .module_api_version = KEYMASTER_DEVICE_API_VERSION_0_3,
          .hal_api_version = HARDWARE_HAL_API_VERSION,
          .id = KEYSTORE_HARDWARE_MODULE_ID,
