@@ -15,6 +15,7 @@
  */
 
 #include <mutex>
+#include <vector>
 
 #include <gui/SurfaceComposerClient.h>
 #include <gui/SurfaceControl.h>
@@ -49,7 +50,13 @@ sp<IBinder> getBuiltInDisplayLegacy(int32_t id)
 
 sp<IBinder> getBuiltInDisplayLegacy(int32_t id) {
     (void)id;
-    return SurfaceComposerClient::getInternalDisplayToken();
+    // getInternalDisplayToken() was removed in Android 14; the built-in display
+    // is the first physical display.
+    const std::vector<PhysicalDisplayId> ids = SurfaceComposerClient::getPhysicalDisplayIds();
+    if (ids.empty()) {
+        return nullptr;
+    }
+    return SurfaceComposerClient::getPhysicalDisplayToken(ids.front());
 }
 
 void openGlobalTransactionLegacy()
