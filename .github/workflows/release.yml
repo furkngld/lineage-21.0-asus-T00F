@@ -230,7 +230,12 @@ jobs:
           fi
 
           # Reclaim ~30+ GB before compiling: drop .repo, unused legacy Clang versions (keep clang-r510928, clang-3289846 & clang-stable), and unused Rust versions (keep 1.75.0)
+          # LineageOS' build-manifest target runs `python3 .repo/repo/repo manifest -r`;
+          # save the pinned manifest now and leave a tiny stub that replays it after .repo is dropped.
+          repo manifest -r -o "$HOME/build-manifest.xml" 2>/dev/null || echo '<manifest/>' > "$HOME/build-manifest.xml"
           rm -rf .repo
+          mkdir -p .repo/repo
+          printf 'print(open("%s").read())\n' "$HOME/build-manifest.xml" > .repo/repo/repo
           rm -rf prebuilts/clang/host/linux-x86/clang-r450784e \
                  prebuilts/clang/host/linux-x86/clang-r475365b \
                  prebuilts/clang/host/linux-x86/clang-r498229b
@@ -576,7 +581,12 @@ jobs:
             git -C external/chromium-webview/prebuilt/x86 lfs pull
           fi
           # Reclaim ~30+ GB before compiling: drop .repo, unused legacy Clang versions (keep clang-r510928, clang-3289846 & clang-stable), and unused Rust versions (keep 1.75.0)
+          # LineageOS' build-manifest target runs `python3 .repo/repo/repo manifest -r`;
+          # save the pinned manifest now and leave a tiny stub that replays it after .repo is dropped.
+          repo manifest -r -o "$HOME/build-manifest.xml" 2>/dev/null || echo '<manifest/>' > "$HOME/build-manifest.xml"
           rm -rf .repo
+          mkdir -p .repo/repo
+          printf 'print(open("%s").read())\n' "$HOME/build-manifest.xml" > .repo/repo/repo
           rm -rf prebuilts/clang/host/linux-x86/clang-r450784e \
                  prebuilts/clang/host/linux-x86/clang-r475365b \
                  prebuilts/clang/host/linux-x86/clang-r498229b
