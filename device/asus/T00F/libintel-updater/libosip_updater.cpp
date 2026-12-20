@@ -16,6 +16,14 @@
 
 extern "C" {
 int flash_image(void *data, unsigned sz, const char *name);
+
+// The prebuilt libintel_updater.a / liboempartitioning_static.a were built with an
+// old toolchain that emitted calls to the hidden __stack_chk_fail_local on i686.
+// Current bionic's static libc does not provide it, so forward it to the real handler.
+void __stack_chk_fail(void) __attribute__((noreturn));
+__attribute__((visibility("hidden"), used)) void __stack_chk_fail_local(void) {
+    __stack_chk_fail();
+}
 }
 
 Value* FlashOSImage(const char* name, State* state,
