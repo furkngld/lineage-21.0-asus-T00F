@@ -216,6 +216,17 @@ PRODUCT_PACKAGES += \
 PRODUCT_PACKAGES += \
     android.hardware.configstore@1.1-service
 
+# HIDL service manager and friends. A14 only installs these through
+# PRODUCT_PACKAGES_SHIPPING_API_LEVEL_34, and this device leaves
+# PRODUCT_SHIPPING_API_LEVEL unset, so they are silently skipped. Without them
+# the framework manifest lacks android.hidl.{manager,allocator,token} (vintffm
+# check fails against the frozen matrices) and no HIDL HAL could register.
+PRODUCT_PACKAGES += \
+    hwservicemanager \
+    android.hidl.allocator@1.0-service \
+    android.hidl.memory@1.0-impl \
+    android.hidl.memory@1.0-impl.vendor
+
 # Vendor binder service manager (required by composer / libmultidisplay)
 PRODUCT_PACKAGES += \
     vndservicemanager
