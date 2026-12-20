@@ -327,6 +327,14 @@ jobs:
           kill "$MON_PID" 2>/dev/null || true
           set -e
 
+          if [ "$RC" -ne 0 ] && [ -d out/target/product/T00F/system ]; then
+            echo "=== /system size diagnostics (partition limit 1259 MB) ==="
+            du -sm out/target/product/T00F/system || true
+            du -m --max-depth=2 out/target/product/T00F/system 2>/dev/null | sort -rn | head -40 || true
+            echo "--- 60 largest files ---"
+            find out/target/product/T00F/system -type f -printf '%s %P\n' 2>/dev/null | sort -rn | head -60 | awk '{printf "%7.1f MB  %s\n", $1/1048576, $2}' || true
+          fi
+
           echo "=== ccache stats after Stage 1 (exit code: $RC) ==="
           ccache -s || true
           CCACHE_MB=$(du -sm "$CCACHE_DIR" | awk '{print $1}')
@@ -668,6 +676,14 @@ jobs:
           RC=$?
           kill "$MON_PID" 2>/dev/null || true
           set -e
+
+          if [ "$RC" -ne 0 ] && [ -d out/target/product/T00F/system ]; then
+            echo "=== /system size diagnostics (partition limit 1259 MB) ==="
+            du -sm out/target/product/T00F/system || true
+            du -m --max-depth=2 out/target/product/T00F/system 2>/dev/null | sort -rn | head -40 || true
+            echo "--- 60 largest files ---"
+            find out/target/product/T00F/system -type f -printf '%s %P\n' 2>/dev/null | sort -rn | head -60 | awk '{printf "%7.1f MB  %s\n", $1/1048576, $2}' || true
+          fi
           ccache -s || true
           CCACHE_MB=$(du -sm "$CCACHE_DIR" | awk '{print $1}')
           echo "ccache directory size: ${CCACHE_MB} MB"

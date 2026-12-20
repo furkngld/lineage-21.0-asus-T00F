@@ -2,6 +2,18 @@
 # Smart wrapper: detects whether called with standard mkbootimg args (--flag style)
 # or pack_intel positional args, and dispatches accordingly.
 
+# ninja runs this without out/host/linux-x86/bin on PATH, so locate pack_intel explicitly.
+PACK_INTEL="$(command -v pack_intel 2>/dev/null)"
+for cand in "${ANDROID_HOST_OUT:+$ANDROID_HOST_OUT/bin/pack_intel}" \
+            "${ANDROID_BUILD_TOP:-.}/out/host/linux-x86/bin/pack_intel" \
+            "out/host/linux-x86/bin/pack_intel"; do
+    [[ -z "$PACK_INTEL" && -n "$cand" && -x "$cand" ]] && PACK_INTEL="$cand"
+done
+if [[ -z "$PACK_INTEL" ]]; then
+    echo "mkbootimg-wrap: error: pack_intel not found" >&2
+    exit 1
+fi
+
 # If first arg starts with --, it's standard mkbootimg style → translate to pack_intel
 # Otherwise, it's already pack_intel positional style → pass through
 
@@ -50,11 +62,11 @@ if [[ "$1" == --* ]]; then
     printf '%s\n' "$CMDLINE" > "$CMDLINE_FILE"
     truncate -s 1024 "$CMDLINE_FILE"
 
-    echo "mkbootimg-wrap: pack_intel $BASE_IMG $KERNEL $RAMDISK <cmdline> $OUTPUT" >&2
-    pack_intel "$BASE_IMG" "$KERNEL" "$RAMDISK" "$CMDLINE_FILE" "$OUTPUT" 2>&1
+    echo "mkbootimg-wrap: $PACK_INTEL $BASE_IMG $KERNEL $RAMDISK <cmdline> $OUTPUT" >&2
+    "$PACK_INTEL" "$BASE_IMG" "$KERNEL" "$RAMDISK" "$CMDLINE_FILE" "$OUTPUT" 2>&1
     rc=$?
     rm -f "$CMDLINE_FILE"
     exit $rc
 else
-    exec pack_intel "$@"
+    exec "$PACK_INTEL" "$@"
 fi
