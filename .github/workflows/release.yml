@@ -39,7 +39,7 @@ env:
   BUILD_ROOT: /opt/los21
   CCACHE_DIR: /opt/ccache
   CCACHE_BASEDIR: /opt/los21
-  CCACHE_MAXSIZE: '4G'
+  CCACHE_MAXSIZE: '8G'
   CCACHE_COMPRESS: '1'
   CCACHE_COMPRESSLEVEL: '6'
   CCACHE_NOHASHDIR: '1'
@@ -55,7 +55,7 @@ jobs:
   stage1:
     name: Stage 1 — Sync, Warm ccache & Build LineageOS-UL 21.0 (T00F/T00J)
     runs-on: ubuntu-22.04
-    timeout-minutes: 345
+    timeout-minutes: 358
     outputs:
       need_stage2: ${{ steps.build.outputs.need_stage2 }}
       completed: ${{ steps.build.outputs.completed }}
@@ -277,7 +277,7 @@ jobs:
           chmod +x "$REPO_SRC/scripts/apply-patches.sh"
           "$REPO_SRC/scripts/apply-patches.sh" "$BUILD_ROOT"
 
-      - name: Build LineageOS-UL 21.0 ROM ZIP (Stage 1, soft limit 265m)
+      - name: Build LineageOS-UL 21.0 ROM ZIP (Stage 1, soft limit 320m)
         id: build
         run: |
           set -uo pipefail
@@ -322,7 +322,7 @@ jobs:
               sleep 30
             done ) &
           MON_PID=$!
-          timeout --signal=INT --kill-after=5m 265m build/soong/soong_ui.bash --make-mode -j"${JOBS}" bacon
+          timeout --signal=INT --kill-after=5m 320m build/soong/soong_ui.bash --make-mode -j"${JOBS}" bacon
           RC=$?
           kill "$MON_PID" 2>/dev/null || true
           set -e
