@@ -425,6 +425,10 @@ jobs:
           ${SHA_VAL}
           \`\`\`
           EOF
+          # gh needs a repo context; the build dir (/opt/los21) is not a git checkout
+          # (run 50795490789 built the ROM but "gh release create" died: not a git repository).
+          export GH_REPO="$GITHUB_REPOSITORY"
+          cd "$GITHUB_WORKSPACE/repo"
           ASSETS=("$ROM_ZIP" "$SHA_FILE")
           [ -f "$BOOT_IMG" ] && ASSETS+=("$BOOT_IMG")
           if gh release view "$TAG" >/dev/null 2>&1; then
@@ -775,6 +779,10 @@ jobs:
           ${SHA_VAL}
           \`\`\`
           EOF
+          # gh needs a repo context; the build dir (/opt/los21) is not a git checkout
+          # (run 50795490789 built the ROM but "gh release create" died: not a git repository).
+          export GH_REPO="$GITHUB_REPOSITORY"
+          cd "$GITHUB_WORKSPACE/repo"
           ASSETS=("$ROM_ZIP" "$SHA_FILE")
           [ -f "$BOOT_IMG" ] && ASSETS+=("$BOOT_IMG")
           if gh release view "$TAG" >/dev/null 2>&1; then
