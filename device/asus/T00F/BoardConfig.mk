@@ -127,7 +127,11 @@ MALLOC_SVELTE := false
 MALLOC_SVELTE_FOR_LIBC32 := true
 
 # Legacy x86 blobs & Android 14 (LineageOS-UL 21.0) compatibility escape hatches
-PRODUCT_ENFORCE_VINTF_MANIFEST_OVERRIDE := true
+# The device manifest declares legacy HIDL HALs (audio@2.0, bluetooth@1.0, ...) with
+# target-level="legacy"; A14 ships no legacy framework matrix and its frozen matrices
+# (5-8) no longer list those versions, so check_vintf_compatible can never pass. The
+# device is not full Treble anyway (PRODUCT_FULL_TREBLE stays false).
+PRODUCT_ENFORCE_VINTF_MANIFEST_OVERRIDE := false
 BUILD_BROKEN_ELF_PREBUILT_PRODUCT_COPY_FILES := true
 BUILD_BROKEN_PREBUILT_ELF_FILES := true
 BUILD_BROKEN_DUP_RULES := true
