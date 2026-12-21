@@ -322,9 +322,26 @@ jobs:
               sleep 30
             done ) &
           MON_PID=$!
+          # The final ota_from_target_files edge writes ~4-5 GB of temp zips
+          # (system.new.dat, .br, zip2zip copies) but the build leaves only ~1-4 GB free
+          # (run 50752206091 died with "no space left on device" at 136042/136043).
+          # Once that edge has started, every other output is already built, so drop
+          # out/soong/.intermediates (tens of GB; keep build/ for releasetools).
+          ( while :; do
+              if pgrep -f 'bin/ota_from_target_files' >/dev/null 2>&1; then
+                echo "ota_from_target_files started: freeing out/soong/.intermediates"
+                df -h / | awk 'NR==2{printf "before: disk used=%s avail=%s\n", $3, $4}'
+                ls -d out/soong/.intermediates/* 2>/dev/null | grep -v '/build$' | xargs -r -P 16 -n 4 rm -rf
+                df -h / | awk 'NR==2{printf "after: disk used=%s avail=%s\n", $3, $4}'
+                break
+              fi
+              sleep 2
+            done ) &
+          FREE_PID=$!
           timeout --signal=INT --kill-after=5m 320m build/soong/soong_ui.bash --make-mode -j"${JOBS}" bacon
           RC=$?
           kill "$MON_PID" 2>/dev/null || true
+          kill "$FREE_PID" 2>/dev/null || true
           set -e
 
           if [ "$RC" -ne 0 ] && [ -d out/target/product/T00F/system ]; then
@@ -672,9 +689,26 @@ jobs:
               sleep 30
             done ) &
           MON_PID=$!
+          # The final ota_from_target_files edge writes ~4-5 GB of temp zips
+          # (system.new.dat, .br, zip2zip copies) but the build leaves only ~1-4 GB free
+          # (run 50752206091 died with "no space left on device" at 136042/136043).
+          # Once that edge has started, every other output is already built, so drop
+          # out/soong/.intermediates (tens of GB; keep build/ for releasetools).
+          ( while :; do
+              if pgrep -f 'bin/ota_from_target_files' >/dev/null 2>&1; then
+                echo "ota_from_target_files started: freeing out/soong/.intermediates"
+                df -h / | awk 'NR==2{printf "before: disk used=%s avail=%s\n", $3, $4}'
+                ls -d out/soong/.intermediates/* 2>/dev/null | grep -v '/build$' | xargs -r -P 16 -n 4 rm -rf
+                df -h / | awk 'NR==2{printf "after: disk used=%s avail=%s\n", $3, $4}'
+                break
+              fi
+              sleep 2
+            done ) &
+          FREE_PID=$!
           build/soong/soong_ui.bash --make-mode -j"${JOBS}" bacon
           RC=$?
           kill "$MON_PID" 2>/dev/null || true
+          kill "$FREE_PID" 2>/dev/null || true
           set -e
 
           if [ "$RC" -ne 0 ] && [ -d out/target/product/T00F/system ]; then
