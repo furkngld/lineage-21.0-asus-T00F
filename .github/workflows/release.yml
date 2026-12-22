@@ -223,9 +223,30 @@ jobs:
             exit 1
           fi
 
-          # Fetch real x86 WebView binary via Git LFS (single ~120 MB APK)
+          # Fetch real x86 WebView binary via Git LFS (single ~120 MB APK).
+          # review.lineageos.org's LFS endpoint intermittently returns HTTP 502;
+          # retry with backoff instead of failing the whole build at sync time.
           if [ -d external/chromium-webview/prebuilt/x86 ]; then
-            git -C external/chromium-webview/prebuilt/x86 lfs pull
+            lfs_ok=0
+            for attempt in 1 2 3 4 5 6; do
+              if timeout 600 git -C external/chromium-webview/prebuilt/x86 lfs pull; then
+                lfs_ok=1
+                break
+              fi
+              if [ "$attempt" -lt 6 ]; then
+                echo "WebView LFS pull attempt ${attempt}/6 failed (review.lineageos.org LFS 502?); retrying in $((attempt * 30))s" >&2
+                sleep $((attempt * 30))
+              fi
+            done
+            if [ "$lfs_ok" -ne 1 ]; then
+              echo "ERROR: failed to fetch x86 WebView LFS objects after 6 attempts" >&2
+              exit 1
+            fi
+            apk_size=$(stat -c%s external/chromium-webview/prebuilt/x86/webview.apk 2>/dev/null || echo 0)
+            if [ "$apk_size" -lt 1048576 ]; then
+              echo "ERROR: webview.apk is not a real LFS object (size=${apk_size} bytes; still a pointer?)" >&2
+              exit 1
+            fi
             ls -lh external/chromium-webview/prebuilt/x86/webview.apk
           fi
 
@@ -607,7 +628,27 @@ jobs:
             exit 1
           fi
           if [ -d external/chromium-webview/prebuilt/x86 ]; then
-            git -C external/chromium-webview/prebuilt/x86 lfs pull
+            lfs_ok=0
+            for attempt in 1 2 3 4 5 6; do
+              if timeout 600 git -C external/chromium-webview/prebuilt/x86 lfs pull; then
+                lfs_ok=1
+                break
+              fi
+              if [ "$attempt" -lt 6 ]; then
+                echo "WebView LFS pull attempt ${attempt}/6 failed (review.lineageos.org LFS 502?); retrying in $((attempt * 30))s" >&2
+                sleep $((attempt * 30))
+              fi
+            done
+            if [ "$lfs_ok" -ne 1 ]; then
+              echo "ERROR: failed to fetch x86 WebView LFS objects after 6 attempts" >&2
+              exit 1
+            fi
+            apk_size=$(stat -c%s external/chromium-webview/prebuilt/x86/webview.apk 2>/dev/null || echo 0)
+            if [ "$apk_size" -lt 1048576 ]; then
+              echo "ERROR: webview.apk is not a real LFS object (size=${apk_size} bytes; still a pointer?)" >&2
+              exit 1
+            fi
+            ls -lh external/chromium-webview/prebuilt/x86/webview.apk
           fi
           # Reclaim ~30+ GB before compiling: drop .repo, unused legacy Clang versions (keep clang-r510928, clang-3289846 & clang-stable), and unused Rust versions (keep 1.75.0)
           # LineageOS' build-manifest target runs `python3 .repo/repo/repo manifest -r`;
