@@ -349,7 +349,7 @@ jobs:
           # Once that edge has started, every other output is already built, so drop
           # out/soong/.intermediates (tens of GB; keep build/ for releasetools).
           ( while :; do
-              if pgrep -f 'bin/ota_from_target_files' >/dev/null 2>&1; then
+              if pgrep -f 'ota_from_target_files --verbose --path' >/dev/null 2>&1; then
                 echo "ota_from_target_files started: freeing out/soong/.intermediates"
                 df -h / | awk 'NR==2{printf "before: disk used=%s avail=%s\n", $3, $4}'
                 ls -d out/soong/.intermediates/* 2>/dev/null | grep -v '/build$' | xargs -r -P 16 -n 4 rm -rf
@@ -740,7 +740,7 @@ jobs:
           # Once that edge has started, every other output is already built, so drop
           # out/soong/.intermediates (tens of GB; keep build/ for releasetools).
           ( while :; do
-              if pgrep -f 'bin/ota_from_target_files' >/dev/null 2>&1; then
+              if pgrep -f 'ota_from_target_files --verbose --path' >/dev/null 2>&1; then
                 echo "ota_from_target_files started: freeing out/soong/.intermediates"
                 df -h / | awk 'NR==2{printf "before: disk used=%s avail=%s\n", $3, $4}'
                 ls -d out/soong/.intermediates/* 2>/dev/null | grep -v '/build$' | xargs -r -P 16 -n 4 rm -rf
