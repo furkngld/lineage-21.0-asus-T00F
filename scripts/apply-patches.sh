@@ -67,4 +67,35 @@ if [ "$FAILED" -ne 0 ]; then
     exit 1
 fi
 
+# Atom Z2560 (Saltwell) supports up to SSSE3 only (no SSE4.1/SSE4.2/POPCNT).
+# Strip SSE4/POPCNT flags from ART and Soong x86 defaults so APEXes (com.android.art)
+# do not emit SIGILL instructions like pextrb in libartbase.so / libart.so.
+python3 - "$TREE" << 'PYEOF'
+import pathlib, re, sys
+
+tree = pathlib.Path(sys.argv[1])
+targets = []
+art_build = tree / "art" / "build"
+if art_build.is_dir():
+    for ext in ("*.bp", "*.go", "*.mk"):
+        targets.extend(art_build.rglob(ext))
+x86_dev = tree / "build" / "soong" / "cc" / "config" / "x86_device.go"
+if x86_dev.is_file():
+    targets.append(x86_dev)
+
+pat = re.compile(r'"-m(?:sse4\.1|sse4\.2|sse4a|sse4|popcnt)"\s*,?\s*')
+changed = 0
+for p in targets:
+    orig = p.read_text(encoding="utf-8", errors="ignore")
+    # In Go maps/slices or Blueprint lists, drop the SSE4/POPCNT flag literals
+    new = pat.sub("", orig)
+    # Also replace -march=silvermont with -march=atom if present
+    new = new.replace('"-march=silvermont"', '"-march=atom"')
+    if new != orig:
+        p.write_text(new, encoding="utf-8")
+        print(f"STRIP-SSE4: {p.relative_to(tree)}")
+        changed += 1
+print(f"SSE4/POPCNT sanitizer updated {changed} file(s).")
+PYEOF
+
 echo "All $APPLIED Android 14 / LineageOS-UL 21.0 patches applied cleanly."
