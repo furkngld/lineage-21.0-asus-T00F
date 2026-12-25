@@ -328,6 +328,7 @@ PRODUCT_PACKAGES += \
     sensors.redhookbay
 
 PRODUCT_COPY_FILES += \
+    device/asus/T00F/rootdir/etc/ueventd.redhookbay.rc:$(TARGET_COPY_OUT_VENDOR)/etc/ueventd.rc \
     device/asus/T00F/configs/sensors/_hals.conf:system/vendor/etc/sensors/_hals.conf \
     device/asus/T00F/configs/sensor_hal_config_default.xml:system/etc/sensor_hal_config_default.xml \
     device/asus/T00F/configs/sensor_hal_config_general_default.xml:system/etc/sensor_hal_config_general_default.xml \
