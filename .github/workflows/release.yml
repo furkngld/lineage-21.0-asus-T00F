@@ -331,6 +331,7 @@ jobs:
           fi
 
           export WITH_DEXPREOPT="$WITH_DEXPREOPT_VAL"
+          export ART_MODULE_BUILD_FROM_SOURCE=true
           export _JAVA_OPTIONS="-Xmx3g"
 
           set +e
@@ -723,6 +724,7 @@ jobs:
           [ "$LUNCH_RC" -eq 0 ]
 
           export WITH_DEXPREOPT="$WITH_DEXPREOPT_VAL"
+          export ART_MODULE_BUILD_FROM_SOURCE=true
           export _JAVA_OPTIONS="-Xmx3g"
           set +e
           # Live resource monitor (helps diagnose runner memory/disk pressure)
