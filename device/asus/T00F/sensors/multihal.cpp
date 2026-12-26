@@ -20,6 +20,7 @@
 #define LOG_NDEBUG 1
 #include <cutils/log.h>
 #include <cutils/atomic.h>
+#include <android/fdsan.h>
 #include <hardware/sensors.h>
 
 #include <vector>
@@ -735,6 +736,10 @@ struct sensors_module_t *get_multi_hal_module_info() {
 static int open_sensors(const struct hw_module_t* hw_module, const char* name,
         struct hw_device_t** hw_device_out) {
     ALOGV("open_sensors begin...");
+
+    // Stock sensors.vendor.redhookbay.so (LightSensor) double-closes an FD;
+    // prevent bionic fdsan from aborting system_server on Linux 3.10 bringup.
+    android_fdsan_set_error_level(ANDROID_FDSAN_ERROR_LEVEL_WARN_ONCE);
 
     lazy_init_modules();
 
