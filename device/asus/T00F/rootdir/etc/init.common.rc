@@ -188,6 +188,13 @@ service logbackup /system/bin/sh /system/etc/packlogs.sh
     disabled
     seclabel u:r:logtoold:s0
 
+# Bringup boot log capture (saves logcat/ps/dmesg to /data for recovery inspection)
+service boot_logcat /system/bin/sh -c "sleep 25; for i in 1 2 3 4 5 6 7 8 9 10; do /system/bin/logcat -d -v time > /data/los21_logcat.txt 2>&1; /system/bin/ps -A > /data/los21_ps.txt 2>&1; /system/bin/dmesg > /data/los21_dmesg.txt 2>&1; sync; sleep 15; done"
+    class late_start
+    user root
+    oneshot
+    seclabel u:r:init:s0
+
 # Enable native bridge for target executables
 on property:ro.enable.native.bridge.exec=1
     copy /system/etc/binfmt_misc/arm_exe /proc/sys/fs/binfmt_misc/register

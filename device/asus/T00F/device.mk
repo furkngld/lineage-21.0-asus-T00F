@@ -208,9 +208,10 @@ PRODUCT_PACKAGES += \
 PRODUCT_PACKAGES += \
     android.hardware.gatekeeper@1.0-service.software
 
-# Keystore
-PRODUCT_PACKAGES += \
-    keystore.clovertrail
+# Keystore: omit legacy 0.3 KeystoreAdapter so android.hardware.keymaster@3.0-impl
+# falls back to its built-in software-only Keymaster 3.0 implementation on Android 14.
+# PRODUCT_PACKAGES += \
+#     keystore.clovertrail
 
 # Configstore 1.1 — framework queries it on R.
 PRODUCT_PACKAGES += \
