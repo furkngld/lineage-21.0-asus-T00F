@@ -96,6 +96,27 @@ for p in targets:
         print(f"STRIP-SSE4: {p.relative_to(tree)}")
         changed += 1
 print(f"SSE4/POPCNT sanitizer updated {changed} file(s).")
+
+# Linux 3.10.107 lacks memfd_create (ENOSYS). Make PostForkChildAction non-fatal
+# when private_region_.Initialize fails instead of aborting system_server/apps.
+jcc = tree / "art" / "runtime" / "jit" / "jit_code_cache.cc"
+if jcc.is_file():
+    jsrc = jcc.read_text(encoding="utf-8", errors="ignore")
+    jpat = re.compile(
+        r'LOG\(FATAL\)\s*<<\s*"Could not create private region after zygote fork:\s*"\s*<<\s*[^;]+;'
+    )
+    if jpat.search(jsrc):
+        jnew = jpat.sub(
+            lambda m: "{ " + m.group(0).replace("LOG(FATAL)", "LOG(WARNING)", 1) + " return; }",
+            jsrc,
+        )
+        jcc.write_text(jnew, encoding="utf-8")
+        print("PATCH-JIT: art/runtime/jit/jit_code_cache.cc (non-fatal memfd fallback)")
+    elif 'LOG(WARNING) << "Could not create private region after zygote fork:' in jsrc:
+        print("SKIP-JIT: art/runtime/jit/jit_code_cache.cc already patched")
+    else:
+        print("ERROR: Could not find expected LOG(FATAL) in jit_code_cache.cc", file=sys.stderr)
+        sys.exit(1)
 PYEOF
 
 echo "All $APPLIED Android 14 / LineageOS-UL 21.0 patches applied cleanly."
