@@ -1,6 +1,7 @@
 # LineageOS-UL 21.0 (Android 14) legacy Linux 3.10 & PowerVR SGX544MP2 (DDK 1.12)
 ro.kernel.ebpf.supported=false
 debug.renderengine.backend=gles
+ro.hardware.egl=POWERVR_SGX544_115
 ro.egl.destroy_after_detach=true
 ro.bq.gpu_to_cpu_unsupported=1
 debug.hwui.render_dirty_regions=false
