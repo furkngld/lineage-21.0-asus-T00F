@@ -22,7 +22,7 @@ on:
         description: 'Enable dexpreopt (false = ~50 min faster & smaller /system for bring-up)'
         required: false
         type: boolean
-        default: false
+        default: true
       jobs:
         description: 'Parallel build jobs (0 = auto nproc)'
         required: false
@@ -304,7 +304,7 @@ jobs:
           set -uo pipefail
           cd "$BUILD_ROOT"
           BUILD_TYPE="${{ inputs.build_type || 'userdebug' }}"
-          WITH_DEXPREOPT_VAL="${{ inputs.with_dexpreopt || 'false' }}"
+          WITH_DEXPREOPT_VAL="${{ inputs.with_dexpreopt == false && 'false' || 'true' }}"
           JOBS="${{ inputs.jobs || '0' }}"
           if [ "$JOBS" = "0" ] || [ -z "$JOBS" ]; then
             JOBS="$(nproc)"
@@ -702,7 +702,7 @@ jobs:
           set -euxo pipefail
           cd "$BUILD_ROOT"
           BUILD_TYPE="${{ inputs.build_type || 'userdebug' }}"
-          WITH_DEXPREOPT_VAL="${{ inputs.with_dexpreopt || 'false' }}"
+          WITH_DEXPREOPT_VAL="${{ inputs.with_dexpreopt == false && 'false' || 'true' }}"
           JOBS="${{ inputs.jobs || '0' }}"
           if [ "$JOBS" = "0" ] || [ -z "$JOBS" ]; then
             JOBS="$(nproc)"
