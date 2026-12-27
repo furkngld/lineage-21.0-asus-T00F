@@ -109,7 +109,7 @@ BOARD_CHARGER_ENABLE_SUSPEND := true
 # The 1.23 GiB system partition needs the space for the Google Apps package.
 # Keep this conditional so a build can opt back in with WITH_DEXPREOPT=true.
 ifeq ($(WITH_DEXPREOPT),)
-  WITH_DEXPREOPT := false
+  WITH_DEXPREOPT := true
 endif
 
 # Android 11 (R) legacy-device build flags.
