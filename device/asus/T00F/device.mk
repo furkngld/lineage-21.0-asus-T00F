@@ -52,6 +52,10 @@ PRODUCT_PROPERTY_OVERRIDES += \
 # /system partition while retaining JIT/runtime performance.
 PRODUCT_SYSTEM_SERVER_COMPILER_FILTER := speed-profile
 PRODUCT_ART_TARGET_INCLUDE_DEBUG_BUILD := false
+# Linux 3.10.107 lacks userfaultfd(2) and MREMAP_DONTUNMAP; disable UFFD GC so
+# dexpreopt builds CC-GC boot/system_server images and sets ro.dalvik.vm.enable_uffd_gc=false.
+# Otherwise odrefresh invalidates /system preopt artifacts and stalls before bootanimation.
+PRODUCT_ENABLE_UFFD_GC := false
 TARGET_VNDK_USE_CORE_VARIANT := true
 
 # Asus properties

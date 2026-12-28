@@ -135,6 +135,9 @@ on post-fs-data
     #support emmc_total_size
     symlink /sys/devices/pci0000:00/0000:00:01.0/emmc_total_size /data/data/emmc_total_size
 
+    # Start bringup boot log capture early (before zygote-start / odsign wait)
+    start boot_logcat
+
 
 on property:sys.boot_completed=1
     start bcu_cpufreqrel
@@ -192,7 +195,7 @@ service logbackup /system/bin/sh /system/etc/packlogs.sh
     seclabel u:r:logtoold:s0
 
 # Bringup boot log capture (saves logcat/ps/dmesg to /data for recovery inspection)
-service boot_logcat /system/bin/sh -c "sleep 25; for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25; do /system/bin/logcat -d -v time > /data/los21_logcat.txt 2>&1; /system/bin/ps -A > /data/los21_ps.txt 2>&1; /system/bin/dmesg > /data/los21_dmesg.txt 2>&1; sync; sleep 20; done"
+service boot_logcat /system/bin/sh -c "sleep 5; for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25; do /system/bin/logcat -d -v time > /data/los21_logcat.txt 2>&1; /system/bin/ps -A > /data/los21_ps.txt 2>&1; /system/bin/dmesg > /data/los21_dmesg.txt 2>&1; sync; sleep 20; done"
     class late_start
     user root
     oneshot
