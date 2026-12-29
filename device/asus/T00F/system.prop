@@ -64,6 +64,7 @@ persist.sys.transition_animation_scale=0.5
 persist.sys.animator_duration_scale=0.5
 
 # HWUI cache and SurfaceFlinger tuning for 2 GB RAM / 720p SGX544MP2
+ro.surface_flinger.start_graphics_allocator_service=false
 ro.hwui.texture_cache_size=48
 ro.hwui.layer_cache_size=32
 ro.hwui.r_buffer_cache_size=6

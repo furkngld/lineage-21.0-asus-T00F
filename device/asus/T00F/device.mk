@@ -397,7 +397,7 @@ PRODUCT_MINIMIZE_JAVA_DEBUG_INFO := true
 PRODUCT_ART_TARGET_INCLUDE_DEBUG_SYMBOLS := false
 
 PRODUCT_PROPERTY_OVERRIDES += \
-    ro.sf.lcd_density=320
+    ro.sf.lcd_density=280
 
 PRODUCT_DEFAULT_PROPERTY_OVERRIDES += \
     ro.opengles.version = 131072
@@ -455,9 +455,9 @@ PRODUCT_PACKAGES += \
 # Houdini ARM translation
 $(call inherit-product-if-exists, vendor/intel/houdini/houdini.mk)
 
-# Bluetooth HAL service for on-demand FM & BT
+# Bluetooth HAL service (HIDL 1.1 avoids Android 14 500ms getService timeout)
 PRODUCT_PACKAGES += \
-    android.hardware.bluetooth@1.0-service
+    android.hardware.bluetooth@1.1-service
 
 ifneq ($(wildcard device/asus/T00F/sgx544-gpu-codec/Android.bp),)
 PRODUCT_PACKAGES += \
