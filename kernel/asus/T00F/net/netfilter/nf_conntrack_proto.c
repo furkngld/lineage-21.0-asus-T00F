@@ -102,10 +102,14 @@ int
 nf_ct_l3proto_try_module_get(unsigned short l3proto)
 {
 	int ret;
+	bool retried = false;
 	struct nf_conntrack_l3proto *p;
 
 retry:	p = nf_ct_l3proto_find_get(l3proto);
 	if (p == &nf_conntrack_l3proto_generic) {
+		if (retried)
+			return -EPROTOTYPE;
+		retried = true;
 		ret = request_module("nf_conntrack-%d", l3proto);
 		if (!ret)
 			goto retry;
