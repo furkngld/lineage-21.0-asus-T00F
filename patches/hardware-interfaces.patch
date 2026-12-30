@@ -2,13 +2,14 @@ diff --git a/bluetooth/1.0/default/Android.bp b/bluetooth/1.0/default/Android.bp
 index 84a49cf..21abcd7 100644
 --- a/bluetooth/1.0/default/Android.bp
 +++ b/bluetooth/1.0/default/Android.bp
-@@ -30,6 +30,8 @@ cc_defaults {
+@@ -30,6 +30,9 @@ cc_defaults {
          "bluetooth_hci.cc",
          "bluetooth_address.cc",
          "vendor_interface.cc",
 +        "fm_hci_server.cc",
 +        "gps_hci_server.cc",
      ],
++    export_include_dirs: ["."],
      shared_libs: [
          "android.hardware.bluetooth@1.0",
 diff --git a/bluetooth/1.0/default/android.hardware.bluetooth@1.0-service.rc b/bluetooth/1.0/default/android.hardware.bluetooth@1.0-service.rc
@@ -1125,19 +1126,6 @@ index 13df3bc..4e35c1f 100644
      using BaseType2_0::mModule;
  };
  
-diff --git a/bluetooth/1.1/default/Android.bp b/bluetooth/1.1/default/Android.bp
-index 8e1f0a1..c3f8b2d 100644
---- a/bluetooth/1.1/default/Android.bp
-+++ b/bluetooth/1.1/default/Android.bp
-@@ -22,6 +22,7 @@ cc_binary {
-     srcs: [
-         "service.cpp",
-         "bluetooth_hci.cc",
-     ],
-+    local_include_dirs: ["../../1.0/default"],
- 
-     shared_libs: [
-         "liblog",
 diff --git a/bluetooth/1.1/default/android.hardware.bluetooth@1.1-service.rc b/bluetooth/1.1/default/android.hardware.bluetooth@1.1-service.rc
 index 9c1b2c1..4a3c1d2 100644
 --- a/bluetooth/1.1/default/android.hardware.bluetooth@1.1-service.rc

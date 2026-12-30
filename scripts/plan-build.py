@@ -145,12 +145,14 @@ def parse_device_mk_diff(repo: Path, base_sha: str) -> tuple[bool, list[str], li
 
     in_packages = False
     in_props = False
+    in_copy = False
 
     for line in diff.splitlines():
         if line.startswith(("+++", "---", "@@", "diff ", "index ")):
             if line.startswith("@@"):
                 in_packages = False
                 in_props = False
+                in_copy = False
             continue
         prefix = line[0] if line else " "
         raw = line[1:] if line else ""
@@ -160,14 +162,22 @@ def parse_device_mk_diff(repo: Path, base_sha: str) -> tuple[bool, list[str], li
             if "PRODUCT_PACKAGES" in stripped and "+=" in stripped:
                 in_packages = True
                 in_props = False
+                in_copy = False
             elif "PRODUCT_PROPERTY_OVERRIDES" in stripped and "+=" in stripped:
                 in_props = True
                 in_packages = False
+                in_copy = False
+            elif "PRODUCT_COPY_FILES" in stripped and "+=" in stripped:
+                in_copy = True
+                in_packages = False
+                in_props = False
             elif stripped == "" or stripped.startswith(("PRODUCT_", "TARGET_", "BOARD_", "$(call")):
                 if "PRODUCT_PACKAGES" not in stripped:
                     in_packages = False
                 if "PRODUCT_PROPERTY_OVERRIDES" not in stripped:
                     in_props = False
+                if "PRODUCT_COPY_FILES" not in stripped:
+                    in_copy = False
             continue
 
         # Added or removed line
@@ -185,6 +195,10 @@ def parse_device_mk_diff(repo: Path, base_sha: str) -> tuple[bool, list[str], li
             if prefix == "+":
                 prop_updates[m.group(1)] = m.group(2).strip()
             continue
+        if in_copy and ":" in stripped:
+            src_rel = stripped.rstrip("\\").strip().split(":", 1)[0].strip()
+            if src_rel in DIRECT_COPIES:
+                continue
 
         return False, [], [], {}, f"complex device.mk change requires full build: {stripped}"
 
