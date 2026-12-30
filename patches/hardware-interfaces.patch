@@ -1125,3 +1125,108 @@ index 13df3bc..4e35c1f 100644
      using BaseType2_0::mModule;
  };
  
+diff --git a/bluetooth/1.1/default/Android.bp b/bluetooth/1.1/default/Android.bp
+index 8e1f0a1..c3f8b2d 100644
+--- a/bluetooth/1.1/default/Android.bp
++++ b/bluetooth/1.1/default/Android.bp
+@@ -22,6 +22,7 @@ cc_binary {
+     srcs: [
+         "service.cpp",
+         "bluetooth_hci.cc",
+     ],
++    local_include_dirs: ["../../1.0/default"],
+ 
+     shared_libs: [
+         "liblog",
+diff --git a/bluetooth/1.1/default/android.hardware.bluetooth@1.1-service.rc b/bluetooth/1.1/default/android.hardware.bluetooth@1.1-service.rc
+index 9c1b2c1..4a3c1d2 100644
+--- a/bluetooth/1.1/default/android.hardware.bluetooth@1.1-service.rc
++++ b/bluetooth/1.1/default/android.hardware.bluetooth@1.1-service.rc
+@@ -3,6 +3,6 @@ service vendor.bluetooth-1-1 /vendor/bin/hw/android.hardware.bluetooth@1.1-servi
+     interface android.hardware.bluetooth@1.0::IBluetoothHci default
+     class hal
+     capabilities BLOCK_SUSPEND NET_ADMIN SYS_NICE
+     user bluetooth
+-    group bluetooth
++    group bluetooth gps
+     task_profiles HighPerformance
+diff --git a/bluetooth/1.1/default/bluetooth_hci.cc b/bluetooth/1.1/default/bluetooth_hci.cc
+index 4b6e3a1..f8d9c2b 100644
+--- a/bluetooth/1.1/default/bluetooth_hci.cc
++++ b/bluetooth/1.1/default/bluetooth_hci.cc
+@@ -19,8 +19,12 @@
+ 
+ #include <log/log.h>
+ 
++#include "fm_hci_server.h"
++#include "gps_hci_server.h"
+ #include "vendor_interface.h"
+ 
++using android::hardware::bluetooth::V1_0::implementation::FmHciServer;
++using android::hardware::bluetooth::V1_0::implementation::GpsHciServer;
+ using android::hardware::bluetooth::V1_0::implementation::VendorInterface;
+ 
+ namespace android {
+@@ -54,7 +58,10 @@ class BluetoothDeathRecipient : public hidl_death_recipient {
+ };
+ 
+ BluetoothHci::BluetoothHci()
+-    : death_recipient_(new BluetoothDeathRecipient(this)) {}
++    : death_recipient_(new BluetoothDeathRecipient(this)) {
++  FmHciServer::get()->Start();
++  GpsHciServer::get()->Start();
++}
+ 
+ Return<void> BluetoothHci::initialize_1_1(
+     const ::android::sp<V1_1::IBluetoothHciCallbacks>& cb) {
+@@ -67,40 +74,8 @@ Return<void> BluetoothHci::initialize_1_1(
+   death_recipient_->setHasDied(false);
+   cb->linkToDeath(death_recipient_, 0);
+ 
+-  bool rc = VendorInterface::Initialize(
+-      [cb](bool status) {
+-        auto hidl_status = cb->initializationComplete(
+-            status ? V1_0::Status::SUCCESS
+-                   : V1_0::Status::INITIALIZATION_ERROR);
+-        if (!hidl_status.isOk()) {
+-          ALOGE("VendorInterface -> Unable to call initializationComplete()");
+-        }
+-      },
+-      [cb](const hidl_vec<uint8_t>& packet) {
+-        auto hidl_status = cb->hciEventReceived(packet);
+-        if (!hidl_status.isOk()) {
+-          ALOGE("VendorInterface -> Unable to call hciEventReceived()");
+-        }
+-      },
+-      [cb](const hidl_vec<uint8_t>& packet) {
+-        auto hidl_status = cb->aclDataReceived(packet);
+-        if (!hidl_status.isOk()) {
+-          ALOGE("VendorInterface -> Unable to call aclDataReceived()");
+-        }
+-      },
+-      [cb](const hidl_vec<uint8_t>& packet) {
+-        auto hidl_status = cb->scoDataReceived(packet);
+-        if (!hidl_status.isOk()) {
+-          ALOGE("VendorInterface -> Unable to call scoDataReceived()");
+-        }
+-      },
+-      [cb](const hidl_vec<uint8_t>& packet) {
+-        auto hidl_status = cb->isoDataReceived(packet);
+-        if (!hidl_status.isOk()) {
+-          ALOGE("VendorInterface -> Unable to call isoDataReceived()");
+-        }
+-      });
+-  if (!rc) {
++  const ::android::sp<V1_0::IBluetoothHciCallbacks> cb10 = cb;
++  if (!FmHciServer::get()->AcquireForBt(cb10)) {
+     auto hidl_status =
+         cb->initializationComplete(V1_0::Status::INITIALIZATION_ERROR);
+     if (!hidl_status.isOk()) {
+@@ -161,6 +139,6 @@ Return<void> BluetoothHci::initialize(
+ Return<void> BluetoothHci::close() {
+   ALOGI("BluetoothHci::close()");
+   unlink_cb_(death_recipient_);
+-  VendorInterface::Shutdown();
++  FmHciServer::get()->ReleaseForBt();
+   return Void();
+ }

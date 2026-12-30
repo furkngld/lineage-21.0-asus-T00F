@@ -502,10 +502,10 @@ def main() -> int:
                             remove_paths.append(dst_rel)
                             print(f"[remove module {k}] {dst_rel}")
                 # Fallback for common HIDL service binary + rc if absent from module-info.json
-                if mod == "android.hardware.bluetooth@1.1-service":
+                if mod in ("android.hardware.bluetooth@1.0-service", "android.hardware.bluetooth@1.1-service"):
                     for fb in (
-                        "system/vendor/bin/hw/android.hardware.bluetooth@1.1-service",
-                        "system/vendor/etc/init/android.hardware.bluetooth@1.1-service.rc",
+                        f"system/vendor/bin/hw/{mod}",
+                        f"system/vendor/etc/init/{mod}.rc",
                     ):
                         if fb not in remove_paths:
                             remove_paths.append(fb)

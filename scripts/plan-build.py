@@ -29,6 +29,10 @@ IGNORED_EXACT = {
 
 # Exact direct file copies (repo_rel_path -> list of paths relative to system.img root)
 DIRECT_COPIES = {
+    "device/asus/T00F/configs/wpa_supplicant.conf": [
+        "system/vendor/etc/wifi/wpa_supplicant.conf",
+        "system/etc/wifi/wpa_supplicant.conf",
+    ],
     "device/asus/T00F/configs/wpa_supplicant_overlay.conf": [
         "system/vendor/etc/wifi/wpa_supplicant_overlay.conf",
     ],
@@ -75,7 +79,7 @@ PATCH_TO_TARGETS = {
     ],
     "patches/hardware-interfaces.patch": [
         "android.hardware.bluetooth@1.0-impl",
-        "android.hardware.bluetooth@1.0-service",
+        "android.hardware.bluetooth@1.1-service",
         "android.hardware.graphics.composer@2.1-service",
         "android.hardware.graphics.mapper@2.1-impl",
     ],

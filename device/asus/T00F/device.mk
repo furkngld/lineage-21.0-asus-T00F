@@ -379,6 +379,8 @@ PRODUCT_PACKAGES += \
     wpa_supplicant
 
 PRODUCT_COPY_FILES += \
+    device/asus/T00F/configs/wpa_supplicant.conf:$(TARGET_COPY_OUT_VENDOR)/etc/wifi/wpa_supplicant.conf \
+    device/asus/T00F/configs/wpa_supplicant.conf:system/etc/wifi/wpa_supplicant.conf \
     device/asus/T00F/configs/wpa_supplicant_overlay.conf:$(TARGET_COPY_OUT_VENDOR)/etc/wifi/wpa_supplicant_overlay.conf
 
 $(call inherit-product, vendor/asus/T00F/T00F-vendor.mk)
@@ -455,10 +457,9 @@ PRODUCT_PACKAGES += \
 # Houdini ARM translation
 $(call inherit-product-if-exists, vendor/intel/houdini/houdini.mk)
 
-# Bluetooth HAL service (1.0 impl patched with FM/GPS HCI mux; libhidl
-# sleep(1) removal fixes the Android 14 500ms getService timeout)
+# Bluetooth HAL service (HIDL 1.1 with FM/GPS HCI mux avoids Android 14 500ms getService timeout)
 PRODUCT_PACKAGES += \
-    android.hardware.bluetooth@1.0-service
+    android.hardware.bluetooth@1.1-service
 
 ifneq ($(wildcard device/asus/T00F/sgx544-gpu-codec/Android.bp),)
 PRODUCT_PACKAGES += \
