@@ -23,6 +23,20 @@ on:
         required: false
         type: boolean
         default: true
+      build_mode:
+        description: 'Build mode: auto (smart fast/delta/full), fast (kernel/config ~4m), delta (~25m), full (~3.5h)'
+        required: false
+        type: choice
+        default: 'auto'
+        options:
+          - auto
+          - full
+          - delta
+          - fast
+      delta_targets:
+        description: 'Optional space-separated mka targets (only used when build_mode=delta)'
+        required: false
+        default: ''
       jobs:
         description: 'Parallel build jobs (0 = auto nproc)'
         required: false
@@ -52,8 +66,484 @@ env:
   LANG: C
 
 jobs:
+  plan:
+    name: Plan — Auto-select fast (~4m) / delta (~25m) / full (~3.5h) build
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    outputs:
+      mode: ${{ steps.plan.outputs.mode }}
+      base_tag: ${{ steps.plan.outputs.base_tag }}
+      base_sha: ${{ steps.plan.outputs.base_sha }}
+      plan_b64: ${{ steps.plan.outputs.plan_b64 }}
+      reason: ${{ steps.plan.outputs.reason }}
+    steps:
+      - name: Checkout repository (full history for diff planning)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Discover latest DEXPREOPT=true base release & plan build mode
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          REQ_MODE="${{ inputs.build_mode || 'auto' }}"
+          MANUAL_TARGETS="${{ inputs.delta_targets || '' }}"
+
+          # Find the newest release with DEXPREOPT: true, a full UNOFFICIAL-T00F.zip, and an ancestor Commit SHA
+          BASE_TAG=""
+          BASE_SHA=""
+          while IFS= read -r tag; do
+            [ -z "$tag" ] && continue
+            INFO="$(gh release view "$tag" --json body,assets 2>/dev/null || true)"
+            [ -z "$INFO" ] && continue
+            HAS_ZIP="$(echo "$INFO" | jq -r '[.assets[].name | select(test("^lineage-21\\.0-.*-UNOFFICIAL-T00F\\.zip$"))] | length')"
+            BODY="$(echo "$INFO" | jq -r '.body // ""')"
+            if [ "$HAS_ZIP" -ge 1 ] && echo "$BODY" | grep -q 'DEXPREOPT: `true`'; then
+              CAND_SHA="$(echo "$BODY" | sed -n 's/.*\*\*Commit:\*\* `\([0-9a-f]\{7,40\}\)`.*/\1/p' | head -n1)"
+              if [ -n "$CAND_SHA" ] && git merge-base --is-ancestor "$CAND_SHA" HEAD 2>/dev/null; then
+                BASE_TAG="$tag"
+                BASE_SHA="$CAND_SHA"
+                break
+              fi
+            fi
+          done < <(gh release list --limit 15 --json tagName --jq '.[].tagName')
+
+          echo "Discovered base release: tag='${BASE_TAG}' sha='${BASE_SHA}'"
+          python3 scripts/plan-build.py \
+            --repo-dir . \
+            --base-tag "$BASE_TAG" \
+            --base-sha "$BASE_SHA" \
+            --requested-mode "$REQ_MODE" \
+            --manual-targets "$MANUAL_TARGETS" \
+            --output-json /tmp/build-plan.json
+
+          MODE="$(jq -r '.mode' /tmp/build-plan.json)"
+          REASON="$(jq -r '.reason' /tmp/build-plan.json)"
+          PLAN_B64="$(base64 -w0 /tmp/build-plan.json)"
+
+          echo "mode=${MODE}" >> "$GITHUB_OUTPUT"
+          echo "base_tag=${BASE_TAG}" >> "$GITHUB_OUTPUT"
+          echo "base_sha=${BASE_SHA}" >> "$GITHUB_OUTPUT"
+          echo "plan_b64=${PLAN_B64}" >> "$GITHUB_OUTPUT"
+          echo "reason=${REASON}" >> "$GITHUB_OUTPUT"
+
+          {
+            echo "### Build Plan: \`${MODE}\`"
+            echo "- **Reason:** ${REASON}"
+            echo "- **Base Release:** \`${BASE_TAG:-none}\` (\`${BASE_SHA:-none}\`)"
+            echo '```json'
+            cat /tmp/build-plan.json
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  fast:
+    name: Fast Build (~4m) — Kernel & Config Repack (No repo sync)
+    needs: plan
+    if: needs.plan.outputs.mode == 'fast'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout T00F/T00J repository
+        uses: actions/checkout@v4
+        with:
+          path: repo
+
+      - name: Install host repack & kernel build tools
+        run: |
+          set -euxo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq \
+            bc bison build-essential brotli e2fsprogs flex gcc-multilib \
+            android-sdk-libsparse-utils libssl-dev python3 zip unzip
+
+      - name: Decode build plan
+        id: plan
+        run: |
+          echo "${{ needs.plan.outputs.plan_b64 }}" | base64 -d > "$RUNNER_TEMP/plan.json"
+          cat "$RUNNER_TEMP/plan.json"
+          echo "needs_kernel=$(jq -r '.needs_kernel' "$RUNNER_TEMP/plan.json")" >> "$GITHUB_OUTPUT"
+
+      - name: Cache x86 GCC 4.9 kernel toolchain
+        if: steps.plan.outputs.needs_kernel == 'true'
+        uses: actions/cache@v4
+        with:
+          path: /opt/gcc49-x86
+          key: los21-t00f-gcc49-x86-v1
+
+      - name: Build Linux 3.10.107 kernel & repack boot.img
+        if: steps.plan.outputs.needs_kernel == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euxo pipefail
+          if [ ! -x /opt/gcc49-x86/bin/x86_64-linux-android-gcc ]; then
+            sudo mkdir -p /opt/gcc49-x86 && sudo chown "$USER:$USER" /opt/gcc49-x86
+            git clone --depth=1 -b lineage-18.1 \
+              https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_x86_x86_64-linux-android-4.9.git \
+              /opt/gcc49-x86
+          fi
+
+          REPO="$GITHUB_WORKSPACE/repo"
+          KOUT="$RUNNER_TEMP/kout"
+          mkdir -p "$KOUT"
+          make -C "$REPO/kernel/asus/T00F" O="$KOUT" \
+            ARCH=x86 CROSS_COMPILE=/opt/gcc49-x86/bin/x86_64-linux-android- \
+            lineage_T00F_defconfig
+          make -C "$REPO/kernel/asus/T00F" O="$KOUT" -j"$(nproc)" \
+            ARCH=x86 CROSS_COMPILE=/opt/gcc49-x86/bin/x86_64-linux-android- \
+            bzImage
+
+          make -C "$REPO/device/asus/T00F/mkbootimg" pack_intel unpack_intel
+
+          mkdir -p "$RUNNER_TEMP/base_boot"
+          gh release download "${{ needs.plan.outputs.base_tag }}" \
+            --pattern "boot.img" --dir "$RUNNER_TEMP/base_boot" --clobber
+          "$REPO/device/asus/T00F/mkbootimg/unpack_intel" \
+            "$RUNNER_TEMP/base_boot/boot.img" \
+            "$RUNNER_TEMP/old_bzImage" \
+            "$RUNNER_TEMP/ramdisk.img" \
+            "$RUNNER_TEMP/cmdline.txt"
+
+          "$REPO/device/asus/T00F/mkbootimg/pack_intel" \
+            "$REPO/device/asus/T00F/base_images/boot.img" \
+            "$KOUT/arch/x86/boot/bzImage" \
+            "$RUNNER_TEMP/ramdisk.img" \
+            "$RUNNER_TEMP/cmdline.txt" \
+            "$RUNNER_TEMP/boot.img"
+          ls -lh "$RUNNER_TEMP/boot.img"
+
+      - name: Download base ROM, repack standalone + delta ZIP & publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euxo pipefail
+          BASE_TAG="${{ needs.plan.outputs.base_tag }}"
+          mkdir -p "$RUNNER_TEMP/base_rom" "$RUNNER_TEMP/out"
+          gh release download "$BASE_TAG" \
+            --pattern "lineage-21.0-*-UNOFFICIAL-T00F.zip" \
+            --dir "$RUNNER_TEMP/base_rom" --clobber
+          BASE_ZIP="$(ls -1 "$RUNNER_TEMP/base_rom"/lineage-21.0-*-UNOFFICIAL-T00F.zip | head -n1)"
+
+          TODAY="$(date -u +%Y%m%d)"
+          ROM_ZIP="$RUNNER_TEMP/out/lineage-21.0-${TODAY}-UNOFFICIAL-T00F.zip"
+          DELTA_ZIP="$RUNNER_TEMP/out/lineage-21.0-${TODAY}-DELTA-T00F.zip"
+          BOOT_ARG=""
+          [ -f "$RUNNER_TEMP/boot.img" ] && BOOT_ARG="--boot-img $RUNNER_TEMP/boot.img"
+
+          sudo python3 "$GITHUB_WORKSPACE/repo/scripts/repack-delta-rom.py" \
+            --plan "$RUNNER_TEMP/plan.json" \
+            --repo-dir "$GITHUB_WORKSPACE/repo" \
+            --base-zip "$BASE_ZIP" \
+            $BOOT_ARG \
+            --out-zip "$ROM_ZIP" \
+            --delta-zip "$DELTA_ZIP"
+          sudo chown -R "$USER:$USER" "$RUNNER_TEMP/out"
+
+          SHA_FILE="${ROM_ZIP}.sha256sum"
+          (cd "$RUNNER_TEMP/out" && sha256sum "$(basename "$ROM_ZIP")" > "$(basename "$SHA_FILE")")
+          ROM_NAME="$(basename "$ROM_ZIP")"
+          ROM_SIZE="$(du -h "$ROM_ZIP" | awk '{print $1}')"
+          DELTA_SIZE="$(du -h "$DELTA_ZIP" | awk '{print $1}')"
+          SHA_VAL="$(cat "$SHA_FILE")"
+
+          if [ -n "${{ inputs.release_tag }}" ]; then
+            TAG="${{ inputs.release_tag }}"
+          elif [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            TAG="${GITHUB_REF#refs/tags/}"
+          else
+            TAG="v21.0-$(date -u +%Y%m%d-%H%M)"
+          fi
+
+          NOTES_FILE="$RUNNER_TEMP/release-notes.md"
+          cat > "$NOTES_FILE" <<EOF
+          ## LineageOS 21.0 (Android 14 / LineageOS-UL) — ASUS Zenfone 5 (T00F / T00J)
+
+          - **Build Mode:** \`fast\` (repacked onto \`${BASE_TAG}\`)
+          - **Build Variant:** \`userdebug\` (DEXPREOPT: \`true\`)
+          - **Commit:** \`${GITHUB_SHA}\`
+          - **Full ROM Package:** \`${ROM_NAME}\` (${ROM_SIZE})
+          - **Quick Delta Patch:** \`$(basename "$DELTA_ZIP")\` (${DELTA_SIZE} — flash directly over \`${BASE_TAG}\`)
+
+          ### SHA-256
+          \`\`\`
+          ${SHA_VAL}
+          \`\`\`
+          EOF
+
+          ASSETS=("$ROM_ZIP" "$SHA_FILE" "$DELTA_ZIP")
+          [ -f "$RUNNER_TEMP/boot.img" ] && ASSETS+=("$RUNNER_TEMP/boot.img")
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${ASSETS[@]}" --clobber
+          else
+            gh release create "$TAG" "${ASSETS[@]}" \
+              --title "LineageOS 21.0 (Android 14) ASUS Zenfone 5 T00F/T00J (${TAG})" \
+              --notes-file "$NOTES_FILE"
+          fi
+
+  delta:
+    name: Delta Build (~25m) — Targeted mka & Repack onto Base ROM
+    needs: plan
+    if: needs.plan.outputs.mode == 'delta'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 120
+    steps:
+      - name: Checkout T00F/T00J device/kernel/vendor/patches repository
+        uses: actions/checkout@v4
+        with:
+          path: repo
+
+      - name: Free disk space, enable zram swap & install build dependencies + ccache
+        run: |
+          set -euxo pipefail
+          sudo rm -rf \
+            /usr/share/dotnet \
+            /usr/local/lib/android \
+            /opt/ghc \
+            /opt/hostedtoolcache/CodeQL \
+            /usr/local/share/boost \
+            /usr/share/swift \
+            /usr/local/.ghcup \
+            /usr/local/share/powershell \
+            /usr/share/miniconda \
+            /usr/local/julia* \
+            /usr/local/lib/node_modules || true
+          sudo docker system prune -af --volumes 2>/dev/null || true
+
+          sudo swapoff -a || true
+          if ! sudo modprobe zram num_devices=1 2>/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq "linux-modules-extra-$(uname -r)" || true
+            sudo modprobe zram num_devices=1 || true
+          fi
+          if [ -e /sys/block/zram0/disksize ]; then
+            echo zstd | sudo tee /sys/block/zram0/comp_algorithm || echo lz4 | sudo tee /sys/block/zram0/comp_algorithm || true
+            echo 12G | sudo tee /sys/block/zram0/disksize
+            sudo mkswap /dev/zram0
+            sudo swapon -p 100 /dev/zram0
+          fi
+
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq \
+            bc bison brotli build-essential ccache cpio curl e2fsprogs flex g++-multilib gcc-multilib \
+            git gnupg gperf imagemagick android-sdk-libsparse-utils \
+            lib32ncurses5-dev lib32readline-dev lib32z1-dev \
+            libelf-dev liblz4-tool libncurses5 libncurses5-dev libsdl1.2-dev libssl-dev \
+            libxml2 libxml2-utils lzop pngcrush rsync schedtool squashfs-tools xsltproc \
+            zip zlib1g-dev python3 python-is-python3 jq
+
+          sudo mkdir -p "$BUILD_ROOT" "$CCACHE_DIR" /mnt/tmp
+          sudo chown -R "$USER:$USER" "$BUILD_ROOT" "$CCACHE_DIR" /mnt/tmp
+          df -h
+
+      - name: Restore ccache from GitHub Actions cache
+        uses: actions/cache/restore@v4
+        with:
+          path: /opt/ccache
+          key: los21-t00f-ccache-${{ github.run_id }}-delta-${{ github.run_attempt }}
+          restore-keys: |
+            los21-t00f-ccache-
+
+      - name: Sync slim LineageOS-UL 21.0 source tree (skip WebView LFS for delta)
+        run: |
+          set -euxo pipefail
+          mkdir -p "$HOME/bin"
+          curl -fsSL https://storage.googleapis.com/git-repo-downloads/repo -o "$HOME/bin/repo"
+          chmod +x "$HOME/bin/repo"
+          export PATH="$HOME/bin:$PATH"
+          git config --global user.name "furkngld"
+          git config --global user.email "furkngld@users.noreply.github.com"
+          git config --global color.ui false
+
+          cd "$BUILD_ROOT"
+          repo init \
+            -u https://github.com/LineageOS-UL/android.git \
+            -b lineage-21.0 \
+            --depth=1 \
+            -g default,-mips,-darwin,-notdefault,-qcom
+
+          mkdir -p .repo/local_manifests
+          cp "$GITHUB_WORKSPACE/repo/manifests/slim.xml" .repo/local_manifests/slim.xml
+
+          sync_ok=0
+          for attempt in 1 2 3 4 5; do
+            sync_jobs=12
+            if [ "$attempt" -ge 3 ]; then sync_jobs=4; fi
+            if repo sync -c --no-clone-bundle --no-tags --optimized-fetch --prune \
+                 --force-sync -j"${sync_jobs}"; then
+              sync_ok=1
+              break
+            fi
+            [ "$attempt" -lt 5 ] && sleep $((attempt * 60))
+          done
+          [ "$sync_ok" -eq 1 ]
+
+          repo manifest -r -o "$HOME/build-manifest.xml" 2>/dev/null || echo '<manifest/>' > "$HOME/build-manifest.xml"
+          rm -rf .repo
+          mkdir -p .repo/repo
+          printf 'print(open("%s").read())\n' "$HOME/build-manifest.xml" > .repo/repo/repo
+          rm -rf prebuilts/clang/host/linux-x86/clang-r450784e \
+                 prebuilts/clang/host/linux-x86/clang-r475365b \
+                 prebuilts/clang/host/linux-x86/clang-r498229b \
+                 prebuilts/rust/darwin-x86 prebuilts/rust/windows-x86 prebuilts/rust/linux-musl-x86 \
+                 platform_testing/tools/automotive/proxy
+          if [ -d prebuilts/rust/linux-x86/1.75.0 ]; then
+            for rdir in prebuilts/rust/linux-x86/[0-9]*; do
+              [ "$(basename "$rdir")" = "1.75.0" ] || rm -rf "$rdir"
+            done
+          fi
+          for jdir in prebuilts/jdk/jdk17/*; do
+            case "$(basename "$jdir")" in
+              linux-x86|Android.bp|BUILD.bazel|manifest.xml|update.sh) ;;
+              *) rm -rf "$jdir" ;;
+            esac
+          done
+          find prebuilts/abi-dumps/vndk -type f -name '*.lsdump' -delete || true
+          df -h
+
+      - name: Overlay ASUS Zenfone 5 (T00F/T00J) trees & apply patches
+        run: |
+          set -euxo pipefail
+          REPO_SRC="$GITHUB_WORKSPACE/repo"
+          mkdir -p "$BUILD_ROOT/device/asus" "$BUILD_ROOT/kernel/asus" "$BUILD_ROOT/vendor/asus" "$BUILD_ROOT/vendor/intel"
+          rsync -a --delete "$REPO_SRC/device/asus/T00F/" "$BUILD_ROOT/device/asus/T00F/"
+          rsync -a --delete "$REPO_SRC/kernel/asus/T00F/" "$BUILD_ROOT/kernel/asus/T00F/"
+          rsync -a --delete "$REPO_SRC/vendor/asus/T00F/" "$BUILD_ROOT/vendor/asus/T00F/"
+          if [ -d "$REPO_SRC/vendor/intel/houdini" ]; then
+            rsync -a --delete "$REPO_SRC/vendor/intel/houdini/" "$BUILD_ROOT/vendor/intel/houdini/"
+          fi
+          chmod +x "$REPO_SRC/scripts/apply-patches.sh"
+          "$REPO_SRC/scripts/apply-patches.sh" "$BUILD_ROOT"
+
+      - name: Build ONLY changed delta targets with warm ccache
+        run: |
+          set -euo pipefail
+          echo "${{ needs.plan.outputs.plan_b64 }}" | base64 -d > "$RUNNER_TEMP/plan.json"
+          cat "$RUNNER_TEMP/plan.json"
+          TARGETS="$(jq -r '.mka_targets | join(" ")' "$RUNNER_TEMP/plan.json")"
+
+          cd "$BUILD_ROOT"
+          BUILD_TYPE="${{ inputs.build_type || 'userdebug' }}"
+          JOBS="${{ inputs.jobs || '0' }}"
+          if [ "$JOBS" = "0" ] || [ -z "$JOBS" ]; then
+            JOBS="$(nproc)"
+            if [ "$JOBS" -gt 3 ]; then JOBS=3; fi
+          fi
+
+          export USE_CCACHE=1
+          export CCACHE_EXEC="$(which ccache)"
+          ccache -M "$CCACHE_MAXSIZE"
+          ccache -z || true
+          ccache -s || true
+
+          set +eu
+          source build/envsetup.sh
+          source vendor/lineage/vars/aosp_target_release
+          lunch "lineage_T00F-${aosp_target_release}-${BUILD_TYPE}"
+          LUNCH_RC=$?
+          set -u
+          if [ "$LUNCH_RC" -ne 0 ]; then
+            echo "ERROR: lunch failed with exit code $LUNCH_RC" >&2
+            exit "$LUNCH_RC"
+          fi
+
+          export WITH_DEXPREOPT="true"
+          export ART_MODULE_BUILD_FROM_SOURCE=true
+          export TMPDIR=/mnt/tmp
+          export _JAVA_OPTIONS="-Xmx3g"
+          export NINJA_STATUS="[%f/%t %p] "
+
+          echo "=== Building delta targets: out/target/product/T00F/module-info.json ${TARGETS} ==="
+          m -j"${JOBS}" out/target/product/T00F/module-info.json ${TARGETS}
+          ccache -s || true
+
+      - name: Save updated ccache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: /opt/ccache
+          key: los21-t00f-ccache-${{ github.run_id }}-delta-${{ github.run_attempt }}
+
+      - name: Download base ROM, repack standalone + delta ZIP & publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euxo pipefail
+          BASE_TAG="${{ needs.plan.outputs.base_tag }}"
+          mkdir -p "$RUNNER_TEMP/base_rom" "$RUNNER_TEMP/out"
+          gh release download "$BASE_TAG" \
+            --pattern "lineage-21.0-*-UNOFFICIAL-T00F.zip" \
+            --dir "$RUNNER_TEMP/base_rom" --clobber
+          BASE_ZIP="$(ls -1 "$RUNNER_TEMP/base_rom"/lineage-21.0-*-UNOFFICIAL-T00F.zip | head -n1)"
+
+          TODAY="$(date -u +%Y%m%d)"
+          ROM_ZIP="$RUNNER_TEMP/out/lineage-21.0-${TODAY}-UNOFFICIAL-T00F.zip"
+          DELTA_ZIP="$RUNNER_TEMP/out/lineage-21.0-${TODAY}-DELTA-T00F.zip"
+          BOOT_IMG="$BUILD_ROOT/out/target/product/T00F/boot.img"
+          BOOT_ARG=""
+          [ -f "$BOOT_IMG" ] && BOOT_ARG="--boot-img $BOOT_IMG"
+
+          sudo python3 "$GITHUB_WORKSPACE/repo/scripts/repack-delta-rom.py" \
+            --plan "$RUNNER_TEMP/plan.json" \
+            --repo-dir "$GITHUB_WORKSPACE/repo" \
+            --build-root "$BUILD_ROOT" \
+            --base-zip "$BASE_ZIP" \
+            $BOOT_ARG \
+            --out-zip "$ROM_ZIP" \
+            --delta-zip "$DELTA_ZIP"
+          sudo chown -R "$USER:$USER" "$RUNNER_TEMP/out"
+
+          SHA_FILE="${ROM_ZIP}.sha256sum"
+          (cd "$RUNNER_TEMP/out" && sha256sum "$(basename "$ROM_ZIP")" > "$(basename "$SHA_FILE")")
+          ROM_NAME="$(basename "$ROM_ZIP")"
+          ROM_SIZE="$(du -h "$ROM_ZIP" | awk '{print $1}')"
+          DELTA_SIZE="$(du -h "$DELTA_ZIP" | awk '{print $1}')"
+          SHA_VAL="$(cat "$SHA_FILE")"
+          TARGETS_STR="$(jq -r '.mka_targets | join(", ")' "$RUNNER_TEMP/plan.json")"
+
+          if [ -n "${{ inputs.release_tag }}" ]; then
+            TAG="${{ inputs.release_tag }}"
+          elif [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            TAG="${GITHUB_REF#refs/tags/}"
+          else
+            TAG="v21.0-$(date -u +%Y%m%d-%H%M)"
+          fi
+
+          NOTES_FILE="$RUNNER_TEMP/release-notes.md"
+          cat > "$NOTES_FILE" <<EOF
+          ## LineageOS 21.0 (Android 14 / LineageOS-UL) — ASUS Zenfone 5 (T00F / T00J)
+
+          - **Build Mode:** \`delta\` (repacked onto \`${BASE_TAG}\`; built targets: \`${TARGETS_STR}\`)
+          - **Build Variant:** \`${{ inputs.build_type || 'userdebug' }}\` (DEXPREOPT: \`true\`)
+          - **Commit:** \`${GITHUB_SHA}\`
+          - **Full ROM Package:** \`${ROM_NAME}\` (${ROM_SIZE})
+          - **Quick Delta Patch:** \`$(basename "$DELTA_ZIP")\` (${DELTA_SIZE} — flash directly over \`${BASE_TAG}\`)
+
+          ### SHA-256
+          \`\`\`
+          ${SHA_VAL}
+          \`\`\`
+          EOF
+
+          ASSETS=("$ROM_ZIP" "$SHA_FILE" "$DELTA_ZIP")
+          [ -f "$BOOT_IMG" ] && ASSETS+=("$BOOT_IMG")
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${ASSETS[@]}" --clobber
+          else
+            gh release create "$TAG" "${ASSETS[@]}" \
+              --title "LineageOS 21.0 (Android 14) ASUS Zenfone 5 T00F/T00J (${TAG})" \
+              --notes-file "$NOTES_FILE"
+          fi
+
   stage1:
-    name: Stage 1 — Sync, Warm ccache & Build LineageOS-UL 21.0 (T00F/T00J)
+    name: Stage 1 — Full Sync, Warm ccache & Build LineageOS-UL 21.0 (T00F/T00J)
+    needs: plan
+    if: needs.plan.outputs.mode == 'full'
     runs-on: ubuntu-22.04
     timeout-minutes: 358
     outputs:
