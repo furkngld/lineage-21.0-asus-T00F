@@ -17,7 +17,7 @@ diff --git a/libs/renderengine/gl/GLESRenderEngine.cpp b/libs/renderengine/gl/GL
 index a512b9a..e297afb 100644
 --- a/libs/renderengine/gl/GLESRenderEngine.cpp
 +++ b/libs/renderengine/gl/GLESRenderEngine.cpp
-@@ -140,6 +140,28 @@ private:
+@@ -140,6 +140,33 @@ private:
  using base::StringAppendF;
  using ui::Dataspace;
  
@@ -39,14 +39,19 @@ index a512b9a..e297afb 100644
 +            sCachedFbos.erase(it);
 +        }
 +    }
-+    if (fbo) glDeleteFramebuffers(1, &fbo);
++    if (fbo) {
++        glBindFramebuffer(GL_FRAMEBUFFER, fbo);
++        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, 0, 0);
++        glBindFramebuffer(GL_FRAMEBUFFER, 0);
++        glDeleteFramebuffers(1, &fbo);
++    }
 +    if (tex) glDeleteTextures(1, &tex);
 +}
 +
  static status_t selectConfigForAttribute(EGLDisplay dpy, EGLint const* attrs, EGLint attribute,
                                           EGLint wanted, EGLConfig* outConfig) {
      EGLint numConfigs = -1, n = 0;
-@@ -944,6 +966,59 @@ status_t GLESRenderEngine::bindFrameBuffer(Framebuffer* framebuffer) {
+@@ -944,6 +971,59 @@ status_t GLESRenderEngine::bindFrameBuffer(Framebuffer* framebuffer) {
      ATRACE_CALL();
      GLFramebuffer* glFramebuffer = static_cast<GLFramebuffer*>(framebuffer);
      EGLImageKHR eglImage = glFramebuffer->getEGLImage();
@@ -106,7 +111,7 @@ index a512b9a..e297afb 100644
      uint32_t textureName = glFramebuffer->getTextureName();
      uint32_t framebufferName = glFramebuffer->getFramebufferName();
  
-@@ -1001,6 +1076,7 @@ void GLESRenderEngine::cleanFramebufferCache() {
+@@ -1001,6 +1081,7 @@ void GLESRenderEngine::cleanFramebufferCache() {
      while (!mFramebufferImageCache.empty()) {
          EGLImageKHR expired = mFramebufferImageCache.front().second;
          mFramebufferImageCache.pop_front();
@@ -114,11 +119,36 @@ index a512b9a..e297afb 100644
          eglDestroyImageKHR(mEGLDisplay, expired);
          DEBUG_EGL_IMAGE_TRACKER_DESTROY();
      }
+@@ -1061,6 +1142,7 @@ EGLImageKHR GLESRenderEngine::createFramebufferImageIfNeeded(ANativeWindowBuffer
+             if (mFramebufferImageCache.size() >= mFramebufferImageCacheSize) {
+                 EGLImageKHR expired = mFramebufferImageCache.front().second;
+                 mFramebufferImageCache.pop_front();
++                destroyCachedFbo(expired);
+                 eglDestroyImageKHR(mEGLDisplay, expired);
+                 DEBUG_EGL_IMAGE_TRACKER_DESTROY();
+             }
 diff --git a/libs/renderengine/gl/GLFramebuffer.cpp b/libs/renderengine/gl/GLFramebuffer.cpp
 index 58d6caa..a2d1e54 100644
 --- a/libs/renderengine/gl/GLFramebuffer.cpp
 +++ b/libs/renderengine/gl/GLFramebuffer.cpp
-@@ -73,7 +73,7 @@ void GLFramebuffer::allocateBuffers(uint32_t width, uint32_t height, void* data)
+@@ -47,6 +47,16 @@ bool GLFramebuffer::setNativeWindowBuffer(ANativeWindowBuffer* nativeBuffer, boo
+     ATRACE_CALL();
+     if (mEGLImage != EGL_NO_IMAGE_KHR) {
+         if (!usingFramebufferCache) {
++            // Detach mTextureName from mEGLImage before destroying it so PowerVR SGX544
++            // does not keep a dangling PVRSRV_CLIENT_SYNC_INFO pointer on next glTexImage2D().
++            glBindFramebuffer(GL_FRAMEBUFFER, mFramebufferName);
++            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, 0, 0);
++            glBindFramebuffer(GL_FRAMEBUFFER, 0);
++            static const uint32_t kDummyPixel = 0;
++            glBindTexture(GL_TEXTURE_2D, mTextureName);
++            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE,
++                         &kDummyPixel);
++            glBindTexture(GL_TEXTURE_2D, 0);
+             eglDestroyImageKHR(mEGLDisplay, mEGLImage);
+             DEBUG_EGL_IMAGE_TRACKER_DESTROY();
+         }
+@@ -73,7 +83,7 @@ void GLFramebuffer::allocateBuffers(uint32_t width, uint32_t height, void* data)
      ATRACE_CALL();
  
      glBindTexture(GL_TEXTURE_2D, mTextureName);

@@ -1126,6 +1126,25 @@ index 13df3bc..4e35c1f 100644
      using BaseType2_0::mModule;
  };
  
+diff --git a/bluetooth/1.1/default/Android.bp b/bluetooth/1.1/default/Android.bp
+index 558a57a..e8c7f19 100644
+--- a/bluetooth/1.1/default/Android.bp
++++ b/bluetooth/1.1/default/Android.bp
+@@ -39,11 +39,13 @@ cc_binary {
+         "libutils",
+         "libhardware",
+         "libhidlbase",
+-        "android.hardware.bluetooth@1.0-impl",
++        "android.hardware.bluetooth@1.0",
+         "android.hardware.bluetooth@1.1",
+     ],
+ 
+     static_libs: [
++        "android.hardware.bluetooth@1.0-impl",
++        "android.hardware.bluetooth-async",
+         "android.hardware.bluetooth-hci",
+     ],
+ }
 diff --git a/bluetooth/1.1/default/android.hardware.bluetooth@1.1-service.rc b/bluetooth/1.1/default/android.hardware.bluetooth@1.1-service.rc
 index 9c1b2c1..4a3c1d2 100644
 --- a/bluetooth/1.1/default/android.hardware.bluetooth@1.1-service.rc
