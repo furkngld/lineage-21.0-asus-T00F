@@ -556,17 +556,15 @@ def main() -> int:
             sdat2img(zip_dir / "system.transfer.list", new_dat, sys_img)
             new_dat.unlink()
 
-            orig_size = sys_img.stat().st_size
-            target_size = min(orig_size + 32 * 1024 * 1024, MAX_SYSTEM_BYTES)
-            target_size = (target_size // BLOCK_SIZE) * BLOCK_SIZE
-            run(["truncate", "-s", str(target_size), str(sys_img)])
-            subprocess.run(["e2fsck", "-fy", str(sys_img)], check=False)
-            run(["resize2fs", str(sys_img)])
+            with open(sys_img, "rb") as f:
+                magic = f.read(4)
+            is_squashfs = magic == b"hsqs"
+            print(f"Detected system.img filesystem: {'squashfs' if is_squashfs else 'ext4'} (magic={magic!r})")
 
             mnt = work / "mnt"
-            mnt.mkdir()
-            run(["sudo", "mount", "-o", "loop", str(sys_img), str(mnt)])
-            try:
+            if is_squashfs:
+                run(["unsquashfs", "-f", "-no-progress", "-d", str(mnt), str(sys_img)])
+                sys_img.unlink()
                 for rp in remove_paths:
                     target = mnt / rp
                     if target.exists() or target.is_symlink():
@@ -582,17 +580,58 @@ def main() -> int:
                 merge_props_into(mnt / "system/build.prop", sys_prop_updates)
                 if vnd_prop_updates:
                     merge_props_into(mnt / "system/vendor/build.prop", vnd_prop_updates)
-            finally:
-                run(["sync"])
-                run(["sudo", "umount", str(mnt)])
 
-            subprocess.run(["e2fsck", "-fy", str(sys_img)], check=False)
-            run(["resize2fs", "-M", str(sys_img)])
-            # Ensure block alignment
-            sz = sys_img.stat().st_size
-            aligned = ((sz + BLOCK_SIZE - 1) // BLOCK_SIZE) * BLOCK_SIZE
-            if aligned != sz:
-                run(["truncate", "-s", str(aligned), str(sys_img)])
+                run([
+                    "mksquashfs", str(mnt), str(sys_img),
+                    "-comp", "lz4", "-Xhc",
+                    "-b", "131072",
+                    "-xattrs",
+                    "-noappend",
+                    "-no-progress",
+                ])
+                shutil.rmtree(mnt)
+                sz = sys_img.stat().st_size
+                if sz > MAX_SYSTEM_BYTES:
+                    raise RuntimeError(f"Repacked squashfs system.img too large: {sz} > {MAX_SYSTEM_BYTES}")
+                aligned = ((sz + BLOCK_SIZE - 1) // BLOCK_SIZE) * BLOCK_SIZE
+                if aligned != sz:
+                    run(["truncate", "-s", str(aligned), str(sys_img)])
+            else:
+                orig_size = sys_img.stat().st_size
+                target_size = min(orig_size + 32 * 1024 * 1024, MAX_SYSTEM_BYTES)
+                target_size = (target_size // BLOCK_SIZE) * BLOCK_SIZE
+                run(["truncate", "-s", str(target_size), str(sys_img)])
+                subprocess.run(["e2fsck", "-fy", str(sys_img)], check=False)
+                run(["resize2fs", str(sys_img)])
+
+                mnt.mkdir()
+                run(["mount", "-o", "loop", str(sys_img), str(mnt)])
+                try:
+                    for rp in remove_paths:
+                        target = mnt / rp
+                        if target.exists() or target.is_symlink():
+                            target.unlink()
+                            print(f"[system.img rm] {rp}")
+
+                    for f in sorted(overlay.rglob("*")):
+                        if f.is_file() or f.is_symlink():
+                            rel = f.relative_to(overlay).as_posix()
+                            copy_into_mnt(f, mnt / rel, rel)
+                            print(f"[system.img put] {rel}")
+
+                    merge_props_into(mnt / "system/build.prop", sys_prop_updates)
+                    if vnd_prop_updates:
+                        merge_props_into(mnt / "system/vendor/build.prop", vnd_prop_updates)
+                finally:
+                    run(["sync"])
+                    run(["umount", str(mnt)])
+
+                subprocess.run(["e2fsck", "-fy", str(sys_img)], check=False)
+                run(["resize2fs", "-M", str(sys_img)])
+                sz = sys_img.stat().st_size
+                aligned = ((sz + BLOCK_SIZE - 1) // BLOCK_SIZE) * BLOCK_SIZE
+                if aligned != sz:
+                    run(["truncate", "-s", str(aligned), str(sys_img)])
 
             sparse_img = work / "system.sparse.img"
             run([args.img2simg, str(sys_img), str(sparse_img)])
