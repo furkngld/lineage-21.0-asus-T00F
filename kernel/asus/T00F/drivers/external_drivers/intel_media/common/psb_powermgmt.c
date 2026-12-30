@@ -1187,6 +1187,10 @@ static void ospm_early_suspend()
 
 	PSB_DEBUG_ENTRY("\n");
 
+	/* PowerHAL already ran the sysfs early_suspend path; skip duplicate. */
+	if (dev_priv->early_suspended && !gbdispstatus)
+		return;
+
 	dev_priv->b_dsr_enable_status = dev_priv->b_dsr_enable;
 	if (dev_priv->b_dsr_enable) {
 		dev_priv->exit_idle(dev,
@@ -1198,6 +1202,12 @@ static void ospm_early_suspend()
 
 	/* protect early_suspend with dpms and mode config */
 	mutex_lock(&dev->mode_config.mutex);
+
+	/* Re-check under the lock in case a concurrent resume raced us. */
+	if (dev_priv->early_suspended && !gbdispstatus) {
+		mutex_unlock(&dev->mode_config.mutex);
+		return;
+	}
 
 	list_for_each_entry(encoder,
 			&dev->mode_config.encoder_list,
@@ -1232,8 +1242,18 @@ static void ospm_late_resume()
 
 	PSB_DEBUG_ENTRY("\n");
 
+	/* PowerHAL already ran the sysfs early_suspend path; skip duplicate. */
+	if (!dev_priv->early_suspended && gbdispstatus)
+		return;
+
 	/* protect early_suspend with dpms and mode config */
 	mutex_lock(&dev->mode_config.mutex);
+
+	/* Re-check under the lock in case a concurrent suspend raced us. */
+	if (!dev_priv->early_suspended && gbdispstatus) {
+		mutex_unlock(&dev->mode_config.mutex);
+		return;
+	}
 
 	dev_priv->early_suspended = false;
 

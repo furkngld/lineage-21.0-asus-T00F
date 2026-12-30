@@ -265,6 +265,17 @@ static void power_set_interactive(struct power_module *, int on)
     apply_power_profile();
     pthread_mutex_unlock(&profile_lock);
 
+    /*
+     * Android 14's SystemSuspend HAL only writes "mem" to /sys/power/state
+     * and never writes "on". With CONFIG_EARLYSUSPEND the kernel's
+     * try_to_suspend() worker keeps requeueing itself until "on" is written,
+     * so while the display is on it spins on psb_runtime_suspend() returning
+     * -EBUSY and starves the freezer. Cancel early suspend when interactive
+     * before releasing the touch wake lock below.
+     */
+    if (on)
+        sysfs_write("/sys/power/state", "on");
+
     sysfs_write("/sys/bus/i2c/devices/i2c-0/0-0020/input/input1/screen_interactive",
                 on ? "1" : "0");
     /* Trigger Intel Clovertrail psb_powermgmt OSPM early_suspend/late_resume for S0i3 */
