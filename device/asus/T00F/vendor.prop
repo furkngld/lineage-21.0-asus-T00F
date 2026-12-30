@@ -1,0 +1,3 @@
+# PRODUCT_COMPATIBLE_PROPERTY=true builds of rild read vendor.rild.libpath.
+# Keep in sync with rild.libpath in device.mk.
+vendor.rild.libpath=/system/lib/librapid-ril-core.so

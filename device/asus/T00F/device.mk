@@ -455,9 +455,10 @@ PRODUCT_PACKAGES += \
 # Houdini ARM translation
 $(call inherit-product-if-exists, vendor/intel/houdini/houdini.mk)
 
-# Bluetooth HAL service (HIDL 1.1 avoids Android 14 500ms getService timeout)
+# Bluetooth HAL service (1.0 impl patched with FM/GPS HCI mux; libhidl
+# sleep(1) removal fixes the Android 14 500ms getService timeout)
 PRODUCT_PACKAGES += \
-    android.hardware.bluetooth@1.1-service
+    android.hardware.bluetooth@1.0-service
 
 ifneq ($(wildcard device/asus/T00F/sgx544-gpu-codec/Android.bp),)
 PRODUCT_PACKAGES += \

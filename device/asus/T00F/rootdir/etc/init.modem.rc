@@ -194,14 +194,17 @@ service nvmmanager /system/bin/nvm_server
     # TODO: Label these properly
 
 # adding 2nd nvm manager for DSDA
-service ril-daemon /vendor/bin/hw/rild
+# rild is compiled with PRODUCT_COMPATIBLE_PROPERTY and reads vendor.rild.libpath,
+# so pass the RIL library explicitly. hardware/ril's generic vendor.ril-daemon
+# service is disabled by hardware-ril.patch so only one rild registers slot1.
+service ril-daemon /vendor/bin/hw/rild -l /system/lib/librapid-ril-core.so
     class late_start
     user radio
     group radio cache inet misc audio log readproc wakelock
     capabilities BLOCK_SUSPEND NET_ADMIN NET_RAW
 
 # adding 2nd vendor ril instance in case of multi sim
-service ril-daemon1 /vendor/bin/hw/rild -c 2
+service ril-daemon1 /vendor/bin/hw/rild -c 2 -l /system/lib/librapid-ril-core.so
     class late_start
     user radio
     group radio cache inet misc audio log readproc wakelock

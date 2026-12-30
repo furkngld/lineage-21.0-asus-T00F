@@ -31,6 +31,7 @@ declare -A PATCH_MAP=(
     ["packages/modules/IntentResolver"]="packages-modules-IntentResolver.patch"
     ["packages/services/Mms"]="packages-services-Mms.patch"
     ["system/core"]="system-core.patch"
+    ["system/libhidl"]="system-libhidl.patch"
 )
 
 FAILED=0

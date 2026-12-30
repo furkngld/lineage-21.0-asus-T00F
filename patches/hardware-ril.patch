@@ -12,7 +12,7 @@ index 94c2a26..5fea807 100644
      {RIL_REQUEST_ANSWER, radio::acceptCallResponse},
      {RIL_REQUEST_DEACTIVATE_DATA_CALL, radio::deactivateDataCallResponse},
 diff --git a/libril/ril_service.cpp b/libril/ril_service.cpp
-index 466d141..19fcf51 100755
+index f3601aa..bfa37d4 100755
 --- a/libril/ril_service.cpp
 +++ b/libril/ril_service.cpp
 @@ -32,6 +32,7 @@
@@ -23,7 +23,7 @@ index 466d141..19fcf51 100755
  
  #define INVALID_HEX_CHAR 16
  
-@@ -1933,7 +1934,7 @@ Return<void> RadioImpl::getDeviceIdentity(int32_t serial) {
+@@ -1944,7 +1945,7 @@ Return<void> RadioImpl::getDeviceIdentity(int32_t serial) {
  #if VDBG
      RLOGD("getDeviceIdentity: serial %d", serial);
  #endif
@@ -32,7 +32,7 @@ index 466d141..19fcf51 100755
      return Void();
  }
  
-@@ -5672,23 +5673,46 @@ int radio::getDeviceIdentityResponse(int slotId,
+@@ -5681,23 +5682,46 @@ int radio::getDeviceIdentityResponse(int slotId,
  
          int numStrings = responseLen / sizeof(char *);
          hidl_string emptyString;
@@ -95,3 +95,13 @@ index 466d141..19fcf51 100755
      } else {
          RLOGE("getDeviceIdentityResponse: radioService[%d]->mRadioResponse == NULL",
                  slotId);
+diff --git a/rild/rild.rc b/rild/rild.rc
+index f6beb54..aa24e71 100644
+--- a/rild/rild.rc
++++ b/rild/rild.rc
+@@ -3,3 +3,5 @@ service vendor.ril-daemon /vendor/bin/hw/rild
+     user radio
+     group radio cache inet misc audio log readproc wakelock
+     capabilities BLOCK_SUSPEND NET_ADMIN NET_RAW
++    # T00F: device init.modem.rc owns ril-daemon (late_start, with -l ril lib)
++    disabled
