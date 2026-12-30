@@ -81,7 +81,7 @@ PATCH_TO_TARGETS = {
         "android.hardware.bluetooth@1.0-impl",
         "android.hardware.bluetooth@1.1-service",
         "android.hardware.graphics.composer@2.1-service",
-        "android.hardware.graphics.mapper@2.1-impl",
+        "android.hardware.graphics.mapper@2.0-impl-2.1",
     ],
     "patches/frameworks-native.patch": ["surfaceflinger", "libui", "libgui"],
     "patches/system-core.patch": ["init", "bootimage"],
