@@ -4,6 +4,10 @@ service watchdogd /system/bin/watchdogd 40 40
     shutdown critical
     seclabel u:r:watchdogd:s0
 
+# Start watchdogd before post-fs-data so slow odsign/odrefresh does not trip the 60s SCU hardware WDT
+on post-fs
+    start watchdogd
+
 # Reset the watchdog counter once boot is completed
 on property:sys.boot_completed=1
     write /sys/devices/virtual/misc/watchdog/counter "0"

@@ -304,7 +304,11 @@ jobs:
           set -uo pipefail
           cd "$BUILD_ROOT"
           BUILD_TYPE="${{ inputs.build_type || 'userdebug' }}"
-          WITH_DEXPREOPT_VAL="${{ inputs.with_dexpreopt == false && 'false' || 'true' }}"
+          if [ "${{ inputs.with_dexpreopt }}" = "false" ]; then
+            WITH_DEXPREOPT_VAL="false"
+          else
+            WITH_DEXPREOPT_VAL="true"
+          fi
           JOBS="${{ inputs.jobs || '0' }}"
           if [ "$JOBS" = "0" ] || [ -z "$JOBS" ]; then
             JOBS="$(nproc)"
@@ -430,7 +434,11 @@ jobs:
           ROM_SIZE="$(du -h "$ROM_ZIP" | awk '{print $1}')"
           SHA_VAL="$(cat "$SHA_FILE")"
           BUILD_TYPE_VAL="${{ inputs.build_type || 'userdebug' }}"
-          DEX_VAL="${{ inputs.with_dexpreopt || 'false' }}"
+          if [ "${{ inputs.with_dexpreopt }}" = "false" ]; then
+            DEX_VAL="false"
+          else
+            DEX_VAL="true"
+          fi
           NOTES_FILE="$RUNNER_TEMP/release-notes.md"
           cat > "$NOTES_FILE" <<EOF
           ## LineageOS 21.0 (Android 14 / LineageOS-UL) — ASUS Zenfone 5 (T00F / T00J)
@@ -702,7 +710,11 @@ jobs:
           set -euxo pipefail
           cd "$BUILD_ROOT"
           BUILD_TYPE="${{ inputs.build_type || 'userdebug' }}"
-          WITH_DEXPREOPT_VAL="${{ inputs.with_dexpreopt == false && 'false' || 'true' }}"
+          if [ "${{ inputs.with_dexpreopt }}" = "false" ]; then
+            WITH_DEXPREOPT_VAL="false"
+          else
+            WITH_DEXPREOPT_VAL="true"
+          fi
           JOBS="${{ inputs.jobs || '0' }}"
           if [ "$JOBS" = "0" ] || [ -z "$JOBS" ]; then
             JOBS="$(nproc)"
@@ -805,7 +817,11 @@ jobs:
           ROM_SIZE="$(du -h "$ROM_ZIP" | awk '{print $1}')"
           SHA_VAL="$(cat "$SHA_FILE")"
           BUILD_TYPE_VAL="${{ inputs.build_type || 'userdebug' }}"
-          DEX_VAL="${{ inputs.with_dexpreopt || 'false' }}"
+          if [ "${{ inputs.with_dexpreopt }}" = "false" ]; then
+            DEX_VAL="false"
+          else
+            DEX_VAL="true"
+          fi
           NOTES_FILE="$RUNNER_TEMP/release-notes.md"
           cat > "$NOTES_FILE" <<EOF
           ## LineageOS 21.0 (Android 14 / LineageOS-UL) — ASUS Zenfone 5 (T00F / T00J)
