@@ -445,7 +445,8 @@ jobs:
           source vendor/lineage/vars/aosp_target_release
           lunch "lineage_T00F-${aosp_target_release}-${BUILD_TYPE}"
           LUNCH_RC=$?
-          set -eu
+          set -e
+          set +u
           if [ "$LUNCH_RC" -ne 0 ]; then
             echo "ERROR: lunch failed with exit code $LUNCH_RC" >&2
             exit "$LUNCH_RC"
