@@ -5,7 +5,4 @@
     <dimen name="status_bar_padding_start">4dp</dimen>
     <dimen name="status_bar_padding_end">2dp</dimen>
     <dimen name="ongoing_appops_dot_min_padding">6dp</dimen>
-    <!-- Disable expensive elevation shadows in NotificationShade / QS on SGX544MP2 -->
-    <dimen name="qs_panel_elevation">0dp</dimen>
-    <dimen name="heads_up_pinned_elevation">0dp</dimen>
 </resources>

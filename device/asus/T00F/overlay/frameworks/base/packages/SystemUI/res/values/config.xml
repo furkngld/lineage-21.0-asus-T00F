@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <!-- Avoid per-notification shadow passes on PowerVR SGX544MP2 during shade scroll/drag -->
-    <bool name="config_enableShadowOnChildNotifications">false</bool>
-</resources>
