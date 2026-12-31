@@ -21,3 +21,31 @@ index b5454cb..8b4007b 100644
      }
  
      @Override
+diff --git a/src/com/android/launcher3/DeviceProfile.java b/src/com/android/launcher3/DeviceProfile.java
+index 8d2f4a1..c39a7e2 100644
+--- a/src/com/android/launcher3/DeviceProfile.java
++++ b/src/com/android/launcher3/DeviceProfile.java
+@@ -607,6 +607,10 @@ public class DeviceProfile {
+             } else {
+                 hotseatBarBottomSpacePx = hotseatBarBottomSpace;
+             }
++            if (!isTaskbarPresent && hotseatQsbVisualHeight == 0 && mInsets.bottom == 0) {
++                hotseatQsbSpace = 0;
++                hotseatBarBottomSpacePx = minQsbMargin + (minQsbMargin / 2);
++            }
+         }
+ 
+         springLoadedHotseatBarTopMarginPx = shouldApplyWidePortraitDimens
+diff --git a/src/com/android/launcher3/config/FeatureFlags.java b/src/com/android/launcher3/config/FeatureFlags.java
+index 4a9e3b1..7d2c6f4 100644
+--- a/src/com/android/launcher3/config/FeatureFlags.java
++++ b/src/com/android/launcher3/config/FeatureFlags.java
+@@ -484,7 +484,7 @@ public final class FeatureFlags {
+             "ENABLE_ALL_APPS_RV_PREINFLATION", ENABLED,
+             "Enables preinflating all apps icons to avoid scrolling jank.");
+     public static final BooleanFlag ALL_APPS_GONE_VISIBILITY = getDebugFlag(291651514,
+-            "ALL_APPS_GONE_VISIBILITY", ENABLED,
++            "ALL_APPS_GONE_VISIBILITY", DISABLED,
+             "Set all apps container view's hidden visibility to GONE instead of INVISIBLE.");
+ 
+     // TODO(Block 34): Empty block

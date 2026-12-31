@@ -15,10 +15,13 @@
  */
 
 #include <mutex>
+#include <string.h>
 #include <vector>
 
+#include <gui/Surface.h>
 #include <gui/SurfaceComposerClient.h>
 #include <gui/SurfaceControl.h>
+#include <ui/DisplayMode.h>
 
 namespace android {
 
@@ -102,6 +105,63 @@ status_t setLayerLegacy(SurfaceControl* control, int32_t z) {
         return OK;
     }
     return SurfaceComposerClient::Transaction().setLayer(sc, z).apply();
+}
+
+/*
+ * Android 12+ removed SurfaceComposerClient::getDisplayInfo(IBinder, DisplayInfo*)
+ * and made SurfaceControl::getSurface() non-const. Export the legacy Lollipop ABI
+ * used by camera.vendor.redhookbay.so.
+ */
+struct LegacyDisplayInfo {
+    uint32_t w;
+    uint32_t h;
+    float xdpi;
+    float ydpi;
+    float fps;
+    float density;
+    uint8_t orientation;
+    bool secure;
+    nsecs_t appVsyncOffset;
+    nsecs_t presentationDeadline;
+};
+
+status_t getDisplayInfoLegacy(const sp<IBinder>& display, LegacyDisplayInfo* info)
+        __asm__("_ZN7android21SurfaceComposerClient14getDisplayInfoERKNS_2spINS_7IBinderEEEPNS_11DisplayInfoE");
+
+status_t getDisplayInfoLegacy(const sp<IBinder>& display, LegacyDisplayInfo* info) {
+    if (info == nullptr) {
+        return BAD_VALUE;
+    }
+    memset(info, 0, sizeof(*info));
+    ui::DisplayMode mode;
+    status_t err = SurfaceComposerClient::getActiveDisplayMode(display, &mode);
+    if (err == OK) {
+        info->w = static_cast<uint32_t>(mode.resolution.getWidth());
+        info->h = static_cast<uint32_t>(mode.resolution.getHeight());
+        info->xdpi = mode.xDpi > 0 ? mode.xDpi : 280.0f;
+        info->ydpi = mode.yDpi > 0 ? mode.yDpi : 280.0f;
+        info->fps = mode.vsyncRate > 0 ? mode.vsyncRate : 60.0f;
+    } else {
+        info->w = 720;
+        info->h = 1280;
+        info->xdpi = 280.0f;
+        info->ydpi = 280.0f;
+        info->fps = 60.0f;
+    }
+    info->density = info->xdpi / 160.0f;
+    info->orientation = 0;
+    info->secure = true;
+    return OK;
+}
+
+sp<Surface> getSurfaceLegacy(const SurfaceControl* control)
+        __asm__("_ZNK7android14SurfaceControl10getSurfaceEv");
+
+sp<Surface> getSurfaceLegacy(const SurfaceControl* control) {
+    if (control == nullptr) {
+        return nullptr;
+    }
+    return const_cast<SurfaceControl*>(control)->getSurface();
 }
 
 } // namespace android

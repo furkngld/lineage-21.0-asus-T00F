@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Flat rectangular LCD (Zenfone 5 T00F/T00J): no rounded corners, keep battery flush near edge -->
+    <dimen name="rounded_corner_content_padding">0dp</dimen>
+    <dimen name="status_bar_padding_start">4dp</dimen>
+    <dimen name="status_bar_padding_end">2dp</dimen>
+    <dimen name="ongoing_appops_dot_min_padding">6dp</dimen>
+</resources>

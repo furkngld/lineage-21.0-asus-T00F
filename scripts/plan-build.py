@@ -64,6 +64,7 @@ DIR_TO_TARGETS = {
         "libshim_camera_parameters",
     ],
     "device/asus/T00F/bspcapability/": ["bspcapability"],
+    "device/asus/T00F/overlay/frameworks/base/packages/SystemUI/": ["SystemUI"],
 }
 
 # Individual patch file -> list of mka targets (module names or out/ paths)
@@ -84,6 +85,11 @@ PATCH_TO_TARGETS = {
         "android.hardware.graphics.mapper@2.0-impl-2.1",
     ],
     "patches/frameworks-native.patch": ["surfaceflinger", "libui", "libgui"],
+    "patches/frameworks-av.patch": [
+        "libcodec2_vndk",
+        "out/target/product/T00F/system/apex/com.android.media.swcodec.apex",
+    ],
+    "patches/packages-apps-Trebuchet.patch": ["TrebuchetQuickStep"],
     "patches/system-core.patch": ["init", "bootimage"],
 }
 
@@ -95,7 +101,7 @@ ROOTDIR_BIN_SCRIPTS = {
     "gps_daemon.sh",
 }
 
-MAX_DELTA_TARGETS = 14
+MAX_DELTA_TARGETS = 18
 
 
 def git(repo: Path, *args: str) -> str:

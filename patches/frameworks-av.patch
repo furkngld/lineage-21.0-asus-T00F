@@ -310,3 +310,30 @@ index 9aa5d3d..d730457 100644
      SetUpMinijail(kSystemSeccompPolicyPath, kVendorSeccompPolicyPath);
      strcpy(argv[0], "media.swcodec");
  
+diff --git a/media/codec2/vndk/C2DmaBufAllocator.cpp b/media/codec2/vndk/C2DmaBufAllocator.cpp
+index b3d49f2..7a1c8e3 100644
+--- a/media/codec2/vndk/C2DmaBufAllocator.cpp
++++ b/media/codec2/vndk/C2DmaBufAllocator.cpp
+@@ -24,6 +24,8 @@
+ #include <C2DmaBufAllocator.h>
+ #include <C2ErrnoUtils.h>
+ 
++#include <cutils/ashmem.h>
++#include <errno.h>
+ #include <linux/ion.h>
+ #include <sys/mman.h>
+ #include <unistd.h>  // getpagesize, size_t, close, dup
+@@ -277,7 +279,12 @@ C2DmaBufAllocation::C2DmaBufAllocation(BufferAllocator& alloc, size_t allocSize,
+ 
+     bufferFd = alloc.Alloc(heap_name, allocSize, flags);
+     if (bufferFd < 0) {
+-        ret = bufferFd;
++        size_t pageSize = ::getpagesize();
++        size_t alignedSize = (allocSize + pageSize - 1) & ~(pageSize - 1);
++        bufferFd = ashmem_create_region("C2DmaBufAshmem", alignedSize);
++        if (bufferFd < 0) {
++            ret = errno ? -errno : -ENOMEM;
++        }
+     }
+ 
+     // this may be a non-working handle if bufferFd is negative

@@ -11,7 +11,7 @@ on boot
     write /sys/class/android_usb/android0/iManufacturer ${ro.product.manufacturer}
     write /sys/class/android_usb/android0/iProduct ${ro.product.model}
     write /sys/class/android_usb/android0/f_rndis/manufacturer ${ro.product.manufacturer}
-    write /sys/class/android_usb/android0/f_rndis/vendorID ${ro.usb.vid}
+    write /sys/class/android_usb/android0/f_rndis/vendorID 0b05
     setprop persist.sys.usb.config.extra none
 
 on fs
@@ -36,6 +36,17 @@ on property:sys.usb.config=none
     stop pclinkd
     write /sys/class/android_usb/android0/enable 0
     write /sys/class/android_usb/android0/bDeviceClass 0
+    setprop sys.usb.state ${sys.usb.config}
+
+# USB ADB only configuration (with Intel CloverTrail+ USB sdis enabled)
+on property:sys.usb.config=adb
+    write /sys/class/android_usb/android0/enable 0
+    write /sys/class/android_usb/android0/idVendor 0b05
+    write /sys/class/android_usb/android0/idProduct 5603
+    write /sys/class/android_usb/android0/functions ${sys.usb.config}
+    write /sys/bus/pci/devices/0000:00:02.3/sdis 1
+    write /sys/class/android_usb/android0/enable 1
+    start adbd
     setprop sys.usb.state ${sys.usb.config}
 
 # mass_storage only USB configuration
