@@ -49,3 +49,83 @@ index 4a9e3b1..7d2c6f4 100644
              "Set all apps container view's hidden visibility to GONE instead of INVISIBLE.");
  
      // TODO(Block 34): Empty block
+diff --git a/src/com/android/launcher3/allapps/ActivityAllAppsContainerView.java b/src/com/android/launcher3/allapps/ActivityAllAppsContainerView.java
+index 8d6ae1b..38958b2 100644
+--- a/src/com/android/launcher3/allapps/ActivityAllAppsContainerView.java
++++ b/src/com/android/launcher3/allapps/ActivityAllAppsContainerView.java
+@@ -523,6 +523,12 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
+         });
+     }
+ 
++    @Override
++    public boolean hasOverlappingRendering() {
++        // Avoid allocating a full-screen offscreen FBO during AllApps fade transitions.
++        return false;
++    }
++
+     @Override
+     public boolean dispatchKeyEvent(KeyEvent event) {
+         mSearchUiManager.preDispatchKeyEvent(event);
+diff --git a/src/com/android/launcher3/allapps/AllAppsRecyclerView.java b/src/com/android/launcher3/allapps/AllAppsRecyclerView.java
+index 36a44cc..0fbf392 100644
+--- a/src/com/android/launcher3/allapps/AllAppsRecyclerView.java
++++ b/src/com/android/launcher3/allapps/AllAppsRecyclerView.java
+@@ -127,6 +127,12 @@ public class AllAppsRecyclerView extends FastScrollRecyclerView {
+                 AllAppsGridAdapter.VIEW_TYPE_ICON, maxPoolSizeForAppIcons);
+     }
+ 
++    @Override
++    public boolean hasOverlappingRendering() {
++        // Grid icons do not overlap; avoid offscreen saveLayer during transitions.
++        return false;
++    }
++
+     @Override
+     public void onDraw(Canvas c) {
+         if (DEBUG) {
+diff --git a/src/com/android/launcher3/util/window/WindowManagerProxy.java b/src/com/android/launcher3/util/window/WindowManagerProxy.java
+index 4a906d3..a02aa1b 100644
+--- a/src/com/android/launcher3/util/window/WindowManagerProxy.java
++++ b/src/com/android/launcher3/util/window/WindowManagerProxy.java
+@@ -295,20 +295,28 @@ public class WindowManagerProxy implements ResourceBasedOverride {
+                 STATUS_BAR_HEIGHT_LANDSCAPE, STATUS_BAR_HEIGHT);
+ 
+         int navBarHeightPortrait, navBarHeightLandscape, navbarWidthLandscape;
++        int showNavBarId = systemRes.getIdentifier("config_showNavigationBar", "bool", "android");
++        boolean hasNavBar = showNavBarId == 0 || systemRes.getBoolean(showNavBarId);
+ 
+-        navBarHeightPortrait = isTablet
+-                ? (mTaskbarDrawnInProcess
+-                        ? 0 : systemRes.getDimensionPixelSize(R.dimen.taskbar_size))
+-                : getDimenByName(systemRes, NAVBAR_HEIGHT);
+-
+-        navBarHeightLandscape = isTablet
+-                ? (mTaskbarDrawnInProcess
+-                        ? 0 : systemRes.getDimensionPixelSize(R.dimen.taskbar_size))
+-                : (isTabletOrGesture
+-                        ? getDimenByName(systemRes, NAVBAR_HEIGHT_LANDSCAPE) : 0);
+-        navbarWidthLandscape = isTabletOrGesture
+-                ? 0
+-                : getDimenByName(systemRes, NAVBAR_LANDSCAPE_LEFT_RIGHT_SIZE);
++        if (!hasNavBar && !isTablet) {
++            navBarHeightPortrait = 0;
++            navBarHeightLandscape = 0;
++            navbarWidthLandscape = 0;
++        } else {
++            navBarHeightPortrait = isTablet
++                    ? (mTaskbarDrawnInProcess
++                            ? 0 : systemRes.getDimensionPixelSize(R.dimen.taskbar_size))
++                    : getDimenByName(systemRes, NAVBAR_HEIGHT);
++
++            navBarHeightLandscape = isTablet
++                    ? (mTaskbarDrawnInProcess
++                            ? 0 : systemRes.getDimensionPixelSize(R.dimen.taskbar_size))
++                    : (isTabletOrGesture
++                            ? getDimenByName(systemRes, NAVBAR_HEIGHT_LANDSCAPE) : 0);
++            navbarWidthLandscape = isTabletOrGesture
++                    ? 0
++                    : getDimenByName(systemRes, NAVBAR_LANDSCAPE_LEFT_RIGHT_SIZE);
++        }
+ 
+         List<WindowBounds> result = new ArrayList<>(4);
+         Point tempSize = new Point();
