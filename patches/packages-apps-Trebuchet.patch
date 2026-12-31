@@ -66,23 +66,6 @@ index 8d6ae1b..38958b2 100644
      @Override
      public boolean dispatchKeyEvent(KeyEvent event) {
          mSearchUiManager.preDispatchKeyEvent(event);
-diff --git a/src/com/android/launcher3/allapps/AllAppsRecyclerView.java b/src/com/android/launcher3/allapps/AllAppsRecyclerView.java
-index 36a44cc..0fbf392 100644
---- a/src/com/android/launcher3/allapps/AllAppsRecyclerView.java
-+++ b/src/com/android/launcher3/allapps/AllAppsRecyclerView.java
-@@ -127,6 +127,12 @@ public class AllAppsRecyclerView extends FastScrollRecyclerView {
-                 AllAppsGridAdapter.VIEW_TYPE_ICON, maxPoolSizeForAppIcons);
-     }
- 
-+    @Override
-+    public boolean hasOverlappingRendering() {
-+        // Grid icons do not overlap; avoid offscreen saveLayer during transitions.
-+        return false;
-+    }
-+
-     @Override
-     public void onDraw(Canvas c) {
-         if (DEBUG) {
 diff --git a/src/com/android/launcher3/util/window/WindowManagerProxy.java b/src/com/android/launcher3/util/window/WindowManagerProxy.java
 index 4a906d3..a02aa1b 100644
 --- a/src/com/android/launcher3/util/window/WindowManagerProxy.java
