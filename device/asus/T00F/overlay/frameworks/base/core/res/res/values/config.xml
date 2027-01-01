@@ -327,6 +327,9 @@
 
     <!-- Allow MEDIA UID for CameraServiceProxy on legacy Intel HAL -->
 
+    <!-- Whether a software navigation bar should be shown. T00F has capacitive hardware keys. -->
+    <bool name="config_showNavigationBar">false</bool>
+
     <!-- Disable 0.5x (360px) low-res TaskSnapshots that violate SGX544MP2 64-byte stride alignment -->
     <item name="config_lowResTaskSnapshotScale" format="float" type="dimen">0.0</item>
 

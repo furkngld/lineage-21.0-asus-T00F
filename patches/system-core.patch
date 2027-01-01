@@ -23,3 +23,128 @@ index 405f5a9fc..3b258b3fb 100644
  libz.so
 +libconscrypt_gmscore_jni.so
 +libfmjni.so
+diff --git a/debuggerd/tombstoned/tombstoned.cpp b/debuggerd/tombstoned/tombstoned.cpp
+index e2a67a2..79b8628 100644
+--- a/debuggerd/tombstoned/tombstoned.cpp
++++ b/debuggerd/tombstoned/tombstoned.cpp
+@@ -15,6 +15,7 @@
+  */
+ 
+ #include <fcntl.h>
++#include <inttypes.h>
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <sys/stat.h>
+@@ -22,6 +23,7 @@
+ #include <unistd.h>
+ 
+ #include <array>
++#include <atomic>
+ #include <deque>
+ #include <string>
+ #include <unordered_map>
+@@ -61,6 +63,7 @@ enum CrashStatus {
+ 
+ struct CrashArtifact {
+   unique_fd fd;
++  std::string tmp_name;
+ 
+   static CrashArtifact devnull() {
+     CrashArtifact result;
+@@ -143,14 +146,30 @@ class CrashQueue {
+ 
+     std::optional<std::string> path;
+     result.fd.reset(openat(dir_fd_, ".", O_WRONLY | O_APPEND | O_TMPFILE | O_CLOEXEC, 0660));
++    if (result.fd == -1 && (errno == EISDIR || errno == EOPNOTSUPP || errno == EINVAL)) {
++      // Legacy Linux 3.10 lacks O_TMPFILE; fall back to a hidden temp file in dir_fd_.
++      static std::atomic<uint64_t> tmp_counter{0};
++      std::string tmp_name = StringPrintf(".temporary_%d_%" PRIu64, getpid(), tmp_counter++);
++      result.fd.reset(openat(dir_fd_, tmp_name.c_str(),
++                             O_WRONLY | O_CREAT | O_EXCL | O_APPEND | O_CLOEXEC, 0660));
++      if (result.fd != -1) {
++        result.tmp_name = tmp_name;
++      }
++    }
+     if (result.fd == -1) {
+       PLOG(FATAL) << "failed to create temporary tombstone in " << dir_path_;
+     }
+ 
+     // We need to fchmodat after creating to avoid getting the umask applied.
+-    std::string fd_path = StringPrintf("/proc/self/fd/%d", result.fd.get());
+-    if (fchmodat(dir_fd_, fd_path.c_str(), 0664, 0) != 0) {
+-      PLOG(ERROR) << "Failed to make tombstone world-readable";
++    if (!result.tmp_name.empty()) {
++      if (fchmod(result.fd.get(), 0664) != 0) {
++        PLOG(ERROR) << "Failed to make tombstone world-readable";
++      }
++    } else {
++      std::string fd_path = StringPrintf("/proc/self/fd/%d", result.fd.get());
++      if (fchmodat(dir_fd_, fd_path.c_str(), 0664, 0) != 0) {
++        PLOG(ERROR) << "Failed to make tombstone world-readable";
++      }
+     }
+ 
+     return std::move(result);
+@@ -402,7 +421,20 @@ static void crash_request_cb(evutil_socket_t sockfd, short ev, void* arg) {
+   }
+ }
+ 
+-static bool rename_tombstone_fd(borrowed_fd fd, borrowed_fd dirfd, const std::string& path) {
++static bool rename_tombstone_fd(CrashArtifact& artifact, borrowed_fd dirfd,
++                                const std::string& path) {
++  if (!artifact.tmp_name.empty()) {
++    int rc = renameat(dirfd.get(), artifact.tmp_name.c_str(), dirfd.get(), path.c_str());
++    if (rc != 0) {
++      PLOG(ERROR) << "failed to rename tombstone to " << path;
++      unlinkat(dirfd.get(), artifact.tmp_name.c_str(), 0);
++      artifact.tmp_name.clear();
++      return false;
++    }
++    artifact.tmp_name.clear();
++    return true;
++  }
++
+   // Always try to unlink the tombstone file.
+   // linkat doesn't let us replace a file, so we need to unlink before linking
+   // our results onto disk, and if we fail for some reason, we should delete
+@@ -414,7 +446,7 @@ static bool rename_tombstone_fd(borrowed_fd fd, borrowed_fd dirfd, const std::st
+   }
+ 
+   // This fd is created inside of dirfd in CrashQueue::create_temporary_file.
+-  std::string fd_path = StringPrintf("/proc/self/fd/%d", fd.get());
++  std::string fd_path = StringPrintf("/proc/self/fd/%d", artifact.fd.get());
+   rc = linkat(AT_FDCWD, fd_path.c_str(), dirfd.get(), path.c_str(), AT_SYMLINK_FOLLOW);
+   if (rc != 0) {
+     PLOG(ERROR) << "failed to link tombstone at " << path;
+@@ -450,7 +482,7 @@ static void crash_completed(borrowed_fd sockfd, std::unique_ptr<Crash> crash) {
+ 
+   CrashArtifactPaths paths = queue->get_next_artifact_paths();
+ 
+-  if (rename_tombstone_fd(crash->output.text.fd, queue->dir_fd(), paths.text)) {
++  if (rename_tombstone_fd(crash->output.text, queue->dir_fd(), paths.text)) {
+     if (crash->crash_type == kDebuggerdJavaBacktrace) {
+       LOG(ERROR) << "Traces for pid " << crash->crash_pid << " written to: " << paths.text;
+     } else {
+@@ -465,7 +497,7 @@ static void crash_completed(borrowed_fd sockfd, std::unique_ptr<Crash> crash) {
+     if (!paths.proto) {
+       LOG(ERROR) << "missing path for proto tombstone";
+     } else {
+-      rename_tombstone_fd(crash->output.proto->fd, queue->dir_fd(), *paths.proto);
++      rename_tombstone_fd(*crash->output.proto, queue->dir_fd(), *paths.proto);
+     }
+   }
+ }
+@@ -478,6 +510,13 @@ static void crash_completed_cb(evutil_socket_t sockfd, short ev, void* arg) {
+ 
+   if ((ev & EV_READ) == EV_READ) {
+     crash_completed(sockfd, std::move(crash));
++  } else {
++    if (!crash->output.text.tmp_name.empty()) {
++      unlinkat(queue->dir_fd().get(), crash->output.text.tmp_name.c_str(), 0);
++    }
++    if (crash->output.proto && !crash->output.proto->tmp_name.empty()) {
++      unlinkat(queue->dir_fd().get(), crash->output.proto->tmp_name.c_str(), 0);
++    }
+   }
+ 
+   // If there's something queued up, let them proceed.

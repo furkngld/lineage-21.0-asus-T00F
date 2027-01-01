@@ -13447,7 +13447,7 @@ index 27ea150..6393ff0 100644
 +                .height = static_cast<uint32_t>(bitmap.height()),
 +                .layers = 1,
 +                .format = format.bufferFormat,
-+                .usage = AHARDWAREBUFFER_USAGE_CPU_READ_RARELY |
++                .usage = AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN |
 +                         AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN |
 +                         AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE,
 +        };
@@ -13671,3 +13671,99 @@ index c94fc4f..8c2d4de 100644
              }
              if (extconInfo.hasCableType(ExtconInfo.EXTCON_HDMI)) {
                  updateBit(maskAndState, BIT_HDMI_AUDIO, status, ExtconInfo.EXTCON_HDMI);
+diff --git a/libs/hwui/jni/Bitmap.cpp b/libs/hwui/jni/Bitmap.cpp
+index 9e21f86..7bce050 100644
+--- a/libs/hwui/jni/Bitmap.cpp
++++ b/libs/hwui/jni/Bitmap.cpp
+@@ -26,7 +26,11 @@
+ 
+ #ifdef __ANDROID__ // Layoutlib does not support graphic buffer, parcel or render thread
+ #include <android-base/unique_fd.h>
++#include <android/hardware_buffer.h>
++#include <cutils/properties.h>
+ #include <renderthread/RenderProxy.h>
++
++#include <algorithm>
+ #endif
+ 
+ #include <inttypes.h>
+@@ -1139,6 +1143,65 @@ static jobject Bitmap_wrapHardwareBufferBitmap(JNIEnv* env, jobject, jobject har
+ #ifdef __ANDROID__ // Layoutlib does not support graphic buffer
+     AHardwareBuffer* buffer = uirenderer::HardwareBufferHelpers::AHardwareBuffer_fromHardwareBuffer(
+             env, hardwareBuffer);
++    static const bool sDisableHwBitmaps =
++            property_get_bool("ro.hwui.disable_hardware_bitmaps", false);
++    if (sDisableHwBitmaps && buffer != nullptr) {
++        // PowerVR SGX544MP2 Skia BitmapShader samples GL_TEXTURE_EXTERNAL_OES
++        // hardware bitmaps as solid black (e.g. Recents TaskThumbnailView).
++        // Copy CPU-readable hardware buffers into a normal software SkBitmap.
++        AHardwareBuffer_Desc desc{};
++        AHardwareBuffer_describe(buffer, &desc);
++        SkColorType ct = kUnknown_SkColorType;
++        SkAlphaType at = kPremul_SkAlphaType;
++        size_t bpp = 0;
++        switch (desc.format) {
++            case AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM:
++                ct = kRGBA_8888_SkColorType;
++                at = kPremul_SkAlphaType;
++                bpp = 4;
++                break;
++            case AHARDWAREBUFFER_FORMAT_R8G8B8X8_UNORM:
++                ct = kRGBA_8888_SkColorType;
++                at = kOpaque_SkAlphaType;
++                bpp = 4;
++                break;
++            case AHARDWAREBUFFER_FORMAT_R5G6B5_UNORM:
++                ct = kRGB_565_SkColorType;
++                at = kOpaque_SkAlphaType;
++                bpp = 2;
++                break;
++            default:
++                break;
++        }
++        if (ct != kUnknown_SkColorType && desc.width > 0 && desc.height > 0 &&
++            desc.stride >= desc.width) {
++            void* srcPtr = nullptr;
++            if (AHardwareBuffer_lock(buffer, AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN, -1, nullptr,
++                                     &srcPtr) == 0 && srcPtr != nullptr) {
++                SkImageInfo info = SkImageInfo::Make(
++                        static_cast<int>(desc.width), static_cast<int>(desc.height), ct, at,
++                        GraphicsJNI::getNativeColorSpace(colorSpacePtr));
++                SkBitmap dst;
++                HeapAllocator allocator;
++                dst.setInfo(info);
++                if (dst.tryAllocPixels(&allocator) && dst.getPixels() != nullptr) {
++                    const uint8_t* srcBytes = static_cast<const uint8_t*>(srcPtr);
++                    uint8_t* dstBytes = static_cast<uint8_t*>(dst.getPixels());
++                    const size_t srcStride = static_cast<size_t>(desc.stride) * bpp;
++                    const size_t dstStride = dst.rowBytes();
++                    const size_t copyBytes = std::min(static_cast<size_t>(desc.width) * bpp,
++                                                      dstStride);
++                    for (uint32_t y = 0; y < desc.height; ++y) {
++                        memcpy(dstBytes + y * dstStride, srcBytes + y * srcStride, copyBytes);
++                    }
++                    AHardwareBuffer_unlock(buffer, nullptr);
++                    return bitmap::createBitmap(env, allocator.getStorageObjAndReset(),
++                                                getPremulBitmapCreateFlags(false));
++                }
++                AHardwareBuffer_unlock(buffer, nullptr);
++            }
++        }
++    }
+     sk_sp<Bitmap> bitmap = Bitmap::createFrom(buffer,
+                                               GraphicsJNI::getNativeColorSpace(colorSpacePtr));
+     if (!bitmap.get()) {
+diff --git a/packages/SystemUI/src/com/android/systemui/shade/NotificationPanelView.java b/packages/SystemUI/src/com/android/systemui/shade/NotificationPanelView.java
+index c501d88..2337138 100644
+--- a/packages/SystemUI/src/com/android/systemui/shade/NotificationPanelView.java
++++ b/packages/SystemUI/src/com/android/systemui/shade/NotificationPanelView.java
+@@ -83,7 +83,8 @@ public final class NotificationPanelView extends FrameLayout {
+ 
+     @Override
+     public boolean hasOverlappingRendering() {
+-        return !mDozing;
++        // Avoid implicit full-screen offscreen FBO allocation during shade alpha transitions.
++        return false;
+     }
+ 
+     void setRtlChangeListener(RtlChangeListener listener) {

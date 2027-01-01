@@ -18,7 +18,7 @@
 #include <asm/tlbflush.h>
 #include <asm/io.h>
 
-unsigned int __VMALLOC_RESERVE = 128 << 20;
+unsigned int __VMALLOC_RESERVE = 352 << 20;
 
 /*
  * Associate a virtual page frame with a given physical page frame 
@@ -104,11 +104,17 @@ EXPORT_SYMBOL(__FIXADDR_TOP);
  */
 static int __init parse_vmalloc(char *arg)
 {
+	unsigned long size;
+
 	if (!arg)
 		return -EINVAL;
 
 	/* Add VMALLOC_OFFSET to the parsed value due to vm area guard hole*/
-	__VMALLOC_RESERVE = memparse(arg, &arg) + VMALLOC_OFFSET;
+	size = memparse(arg, &arg);
+	/* Android 14 binder/ION/GPU workloads need >=352M even if bootloader passes vmalloc=172M */
+	if (size < (352UL << 20))
+		size = 352UL << 20;
+	__VMALLOC_RESERVE = size + VMALLOC_OFFSET;
 	return 0;
 }
 early_param("vmalloc", parse_vmalloc);

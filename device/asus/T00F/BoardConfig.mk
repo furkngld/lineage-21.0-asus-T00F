@@ -166,12 +166,10 @@ ENABLE_IMG_GRAPHICS := true
 HWUI_IMG_FBO_CACHE_OPTIM := true
 TARGET_INTEL_HWCOMPOSER_FORCE_ONLY_ONE_RGB_LAYER := true
 
-# IMG Graphics: System's VSYNC phase offsets in nanoseconds
+# IMG Graphics: System's VSYNC configuration uses WorkDuration props in system.prop
 # Standalone android.hardware.graphics.allocator@2.0-service already registers IAllocator/default.
 SF_START_GRAPHICS_ALLOCATOR_SERVICE := false
 NUM_FRAMEBUFFER_SURFACE_BUFFERS := 3
-VSYNC_EVENT_PHASE_OFFSET_NS := 0
-SF_VSYNC_EVENT_PHASE_OFFSET_NS := 9000000
 
 INTEL_VA := true
 BUILD_WITH_FULL_STAGEFRIGHT := true
