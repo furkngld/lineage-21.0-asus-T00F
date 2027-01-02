@@ -1,4 +1,8 @@
 # LineageOS-UL 21.0 (Android 14) legacy Linux 3.10 & PowerVR SGX544MP2 (DDK 1.12)
+ro.build.asus.sku=WW
+ro.adb.nonblocking_ffs=false
+sys.usb.ffs.aio_compat=1
+sys.usb.ffs.mtp.aio_compat=1
 ro.kernel.ebpf.supported=false
 debug.renderengine.backend=gles
 ro.hardware.egl=POWERVR_SGX544_115

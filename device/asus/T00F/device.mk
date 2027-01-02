@@ -53,12 +53,9 @@ PRODUCT_ART_TARGET_INCLUDE_DEBUG_BUILD := false
 PRODUCT_ENABLE_UFFD_GC := false
 TARGET_VNDK_USE_CORE_VARIANT := true
 
-# Asus properties
+# Asus properties (ro.adb.nonblocking_ffs & sys.usb.ffs.aio_compat are set in system.prop + init.platform.usb.rc)
 PRODUCT_DEFAULT_PROPERTY_OVERRIDES += \
-    ro.build.asus.sku=WW \
-    persist.sys.usb.config=mtp \
-    ro.adb.nonblocking_ffs=false \
-    sys.usb.ffs.aio_compat=1
+    persist.sys.usb.config=mtp
 
 # Audio
 # audio.a2dp.default dropped: on Android 14 it has no //apex_available:platform
