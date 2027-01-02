@@ -1,8 +1,23 @@
 diff --git a/src/gpu/ganesh/gl/GrGLCaps.cpp b/src/gpu/ganesh/gl/GrGLCaps.cpp
-index 7bdbe4f..25fae4e 100644
+index 7bdbe4f..34277e9 100644
 --- a/src/gpu/ganesh/gl/GrGLCaps.cpp
 +++ b/src/gpu/ganesh/gl/GrGLCaps.cpp
-@@ -2687,7 +2687,9 @@ void GrGLCaps::initFormatTable(const GrGLContextInfo& ctxInfo, const GrGLInterfa
+@@ -836,10 +836,11 @@ void GrGLCaps::init(const GrContextOptions& contextOptions,
+     }
+ 
+ #ifdef SK_BUILD_FOR_ANDROID_FRAMEWORK
+-    if (ctxInfo.renderer() == GrGLRenderer::kPowerVRRogue) {
++    if (ctxInfo.renderer() == GrGLRenderer::kPowerVRRogue ||
++        ctxInfo.renderer() == GrGLRenderer::kPowerVR54x) {
+         // https://b/195281495
+-        // The TecnoSpark 3 Pro with a PowerVR GE8300 seems to have a steep dithering performance
+-        // cliff in the Android Framework
++        // PowerVR GPUs (GE8300 / SGX544MP2) have a steep dithering performance cliff
++        // in the Android Framework
+         fAvoidDithering = true;
+     }
+ #endif
+@@ -2687,7 +2688,9 @@ void GrGLCaps::initFormatTable(const GrGLContextInfo& ctxInfo, const GrGLInterfa
          if (GR_IS_GR_GL(standard)) {
              rg8Support = version >= GR_GL_VER(3, 0) || ctxInfo.hasExtension("GL_ARB_texture_rg");
          } else if (GR_IS_GR_GL_ES(standard)) {

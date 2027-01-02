@@ -69,8 +69,8 @@
         <defaultSharpness value=""/>
         <supportedSharpness value=""/>
         <supportedPreviewFrameRate value="30,15,10"/>
-        <supportedPreviewFPSRange value="(5500,60304)"/>
-        <defaultPreviewFPSRange value="5500,60304"/> <!-- one value of the supportedPreviewFPSRange -->
+        <supportedPreviewFPSRange value="(15000,30000),(20000,30000),(5500,30304),(5500,60304)"/>
+        <defaultPreviewFPSRange value="15000,30000"/> <!-- one value of the supportedPreviewFPSRange -->
         <supportedPreviewUpdateModes value="standard,continuous,during-capture,windowless"/>
         <defaultPreviewUpdateMode value="standard"/>
         <hasFlash value="true"/>
@@ -136,8 +136,8 @@
         <defaultSharpness value=""/>
         <supportedSharpness value=""/>
         <supportedPreviewFrameRate value="30,15,10"/>
-        <supportedPreviewFPSRange value="(5500,60304)"/>
-        <defaultPreviewFPSRange value="5500,60304"/>
+        <supportedPreviewFPSRange value="(15000,30000),(20000,30000),(5500,30304),(5500,60304)"/>
+        <defaultPreviewFPSRange value="15000,30000"/>
         <supportedPreviewUpdateModes value="standard,continuous,during-capture,windowless"/>
         <defaultPreviewUpdateMode value="standard"/>
         <hasFlash value="false"/>
